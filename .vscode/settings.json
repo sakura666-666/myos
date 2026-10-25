@@ -1,0 +1,28 @@
+{
+  "window.title": "EastOS 比赛内核 | ${rootName} | ${remoteName}",
+  "files.eol": "\n",
+  "files.encoding": "utf8",
+  "editor.insertSpaces": true,
+  "editor.tabSize": 4,
+  "[makefile]": {
+    "editor.insertSpaces": false
+  },
+  "files.associations": {
+    "*.h": "c",
+    "*.S": "asm",
+    "*.ld": "plaintext"
+  },
+  "search.exclude": {
+    "**/build": true
+  },
+  "C_Cpp.default.includePath": [
+    "${workspaceFolder}/include"
+  ],
+  "C_Cpp.default.cStandard": "gnu11",
+  "C_Cpp.default.defines": [
+    "__riscv",
+    "__riscv_xlen=64"
+  ],
+  "C_Cpp.default.compilerPath": "",
+  "C_Cpp.default.intelliSenseMode": "linux-gcc-x64"
+}

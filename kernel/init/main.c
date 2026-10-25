@@ -1,0 +1,19 @@
+#include <kernel/main.h>
+#include <kernel/config.h>
+#include <kernel/console.h>
+#include <kernel/printk.h>
+#include <kernel/monitor.h>
+#include <kernel/selftest.h>
+#include <arch/riscv/trap.h>
+#include <mm/page.h>
+NORETURN void kernel_main(void) {
+    console_init();
+    printk("\n=== " KERNEL_NAME " " KERNEL_VERSION " ===\n");
+    trap_init();
+    printk("[boot] S-mode trap entry installed; interrupts OFF\n");
+    page_init();
+    printk("[mm] physical allocator ready, free pages=%lu\n", page_free_count());
+    selftest_run();
+    /* 后续模块完成并通过测试后，在这里按依赖顺序接入。 */
+    monitor_run();
+}

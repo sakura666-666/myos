@@ -1,0 +1,6 @@
+#ifndef EASTOS_BOOT_INFO_H
+#define EASTOS_BOOT_INFO_H
+#include <kernel/types.h>
+struct boot_info { u64 hart_id; uptr dtb_address; };
+extern struct boot_info boot_info;
+#endif

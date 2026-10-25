@@ -1,0 +1,31 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "EastOS: attach QEMU (先 make debug)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/kernel.elf",
+      "cwd": "${workspaceFolder}",
+      "MIMode": "gdb",
+      "miDebuggerPath": "/usr/bin/gdb-multiarch",
+      "miDebuggerServerAddress": "127.0.0.1:12345",
+      "stopAtEntry": false,
+      "launchCompleteCommand": "exec-continue",
+      "setupCommands": [
+        {
+          "text": "set architecture riscv:rv64",
+          "ignoreFailures": false
+        },
+        {
+          "text": "-break-insert -t kernel_main",
+          "ignoreFailures": false
+        }
+      ],
+      "hardwareBreakpoints": {
+        "require": true,
+        "limit": 4
+      }
+    }
+  ]
+}
