@@ -1,8 +1,47 @@
 #include <kernel/selftest.h>
+#include <kernel/compiler.h>
 #include <kernel/panic.h>
 #include <kernel/printk.h>
 #include <mm/page.h>
 #include <lib/string.h>
+static void test_page_blocks(void) {
+    usize before = page_free_count();
+    const usize pages_per_block = PAGE_BLOCK_SIZE / PAGE_SIZE;
+    uptr start = page_managed_begin();
+    usize prefix = (ALIGN_UP(start, PAGE_BLOCK_SIZE) - start) / PAGE_SIZE;
+    void *prefix_pages[PAGE_BLOCK_SIZE / PAGE_SIZE];
+    for (usize i = 0; i < prefix; ++i) {
+        prefix_pages[i] = page_alloc();
+        KASSERT((uptr)prefix_pages[i] == start + i * PAGE_SIZE);
+    }
+
+    u8 *first = page_alloc_block();
+    u8 *second = page_alloc_block();
+    KASSERT(first && second && first != second);
+    KASSERT((uptr)first % PAGE_BLOCK_SIZE == 0 && (uptr)second % PAGE_BLOCK_SIZE == 0);
+    for (usize i = 0; i < PAGE_BLOCK_SIZE; ++i) KASSERT(second[i] == 0);
+    KASSERT(page_free_count() == before - prefix - 2 * pages_per_block);
+
+    memset(second, 0x5a, PAGE_BLOCK_SIZE);
+    page_free_block(second);
+    u8 *small = page_alloc();
+    KASSERT(small == second);
+    page_free_block(first);
+    u8 *another = page_alloc();
+    KASSERT(another == second + PAGE_SIZE);
+    KASSERT(page_alloc_block() == first);
+    page_free(small);
+    page_free(another);
+    u8 *reused = page_alloc_block();
+    KASSERT(reused == second);
+    for (usize i = 0; i < PAGE_BLOCK_SIZE; ++i) KASSERT(reused[i] == 0);
+    page_free_block(reused);
+    page_free_block(first);
+
+    for (usize i = 0; i < prefix; ++i) page_free(prefix_pages[i]);
+    KASSERT(page_free_count() == before);
+}
+
 void selftest_run(void) {
     usize before = page_free_count();
     u8 *a = page_alloc(), *b = page_alloc();
@@ -19,6 +58,8 @@ void selftest_run(void) {
     KASSERT(again);
     for (usize i = 0; i < PAGE_SIZE; ++i) KASSERT(again[i] == 0);
     page_free(again);
+    test_page_blocks();
+    printk("[test] PASS: 64 KiB blocks, packing, reuse\n");
     char overlap[] = "abcde";
     memmove(overlap + 1, overlap, 4);
     KASSERT(memcmp(overlap, "aabcd", 5) == 0);
