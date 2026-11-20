@@ -17,63 +17,23 @@
 
 ## 尚未实现
 
-Sv39 分页、堆分配器、时钟/外部中断、用户态陷阱入口、进程创建和调度、系统调用服务、磁盘驱动、文件系统、用户程序都还需要后续开发。相关文件已分目录预留，接口返回 `-K_ENOSYS`，不会将空实现报告为成功。
+Sv39 分页、堆分配器、时钟/外部中断、用户态陷阱入口、进程创建和调度、系统调用服务、磁盘驱动、文件系统、用户程序都还需要后续开发。预留接口统一放在 `kernel/stubs.c` 和 `include/kernel/stubs.h`，调用返回 `-K_ENOSYS`，不会将空实现报告为成功。
 
 当前是**一个工作 hart、关闭中断、关闭分页的内核骨架**。命令行是 S-mode 内核 monitor，不是用户态 shell。上下文切换汇编虽已提供，尚未由调度器接入。
 
 ## 文件布局
 
-```text
-eastos/
-├── Makefile                       构建、运行、测试、调试入口
-├── boot/
-│   ├── entry.S                    汇编入口、BSS 清零、启动栈
-│   ├── start.c                    M-mode 初始化和进入 S-mode
-│   └── info.c                     保存启动 hart 和 DTB 地址
-├── arch/riscv/
-│   ├── kernel.ld                  ELF 链接布局
-│   ├── trap_entry.S               陷阱现场保存/恢复
-│   ├── trap.c                     异常分发与诊断
-│   └── context_switch.S           被调用者保存寄存器切换
-├── platform/qemu_virt/
-│   └── power.c                    QEMU 关机
-├── drivers/
-│   ├── serial/uart16550.c          串口驱动
-│   ├── timer/timer.c               定时器接口，待实现
-│   └── block/virtio_blk.c          块设备接口，待实现
-├── kernel/
-│   ├── init/main.c                按依赖顺序初始化内核
-│   ├── console/console.c          控制台抽象
-│   ├── console/printk.c           格式化输出
-│   ├── debug/panic.c              致命错误和断言
-│   ├── debug/selftest.c           物理页与基础库自检
-│   ├── sync/spinlock.c            带中断状态保存的自旋锁
-│   ├── mm/page.c                  物理页管理
-│   ├── mm/vm.c                    虚拟内存接口，待实现
-│   ├── proc/process.c             进程接口，待实现
-│   ├── proc/scheduler.c           调度接口，待实现
-│   ├── syscall/dispatch.c         系统调用接口，待实现
-│   ├── fs/vfs.c                   文件系统接口，待实现
-│   └── monitor/commands.c         内核调试命令
-├── include/
-│   ├── boot/                      启动信息
-│   ├── arch/riscv/                CSR、上下文、陷阱布局
-│   ├── platform/                  平台地址和关机接口
-│   ├── drivers/                   串口、定时器、磁盘接口
-│   ├── kernel/                    类型、配置、打印、锁等公共接口
-│   ├── mm/                        物理页、虚拟内存接口
-│   ├── proc/                      PCB 和调度接口
-│   ├── syscall/                   系统调用编号和接口
-│   ├── fs/                        VFS 接口
-│   └── lib/                       字符串和内存函数接口
-├── lib/string.c                   不依赖 libc 的基础函数
-├── user/                          后续用户态程序位置
-├── tools/                         后续宿主机镜像工具位置
-├── scripts/check-env.sh            检查已有工具，不安装/升级
-├── tests/smoke.py                  自动启动 QEMU 验证骨架
-├── .vscode/                       构建、运行和调试配置
-└── docs/                          操作教程、架构和开发模板
-```
+| 路径 | 内容 |
+| --- | --- |
+| `boot/`、`arch/riscv/` | 启动入口、特权级切换、链接布局、陷阱处理 |
+| `kernel/init/`、`kernel/mm/` | 内核初始化和物理页分配 |
+| `kernel/console/`、`kernel/monitor/` | 控制台、格式化输出和调试命令 |
+| `kernel/debug/`、`kernel/sync/` | 自检、断言和锁 |
+| `drivers/serial/`、`platform/qemu_virt/` | UART 驱动和 QEMU 关机 |
+| `include/`、`lib/` | 内核头文件和基础函数 |
+| `kernel/stubs.c`、`include/kernel/stubs.h` | 分页、时钟、进程、调度、系统调用、块设备和 VFS 的预留接口 |
+| `Makefile`、`.vscode/`、`scripts/`、`tests/` | 构建、调试、环境检查和 QEMU 冒烟测试 |
+| `docs/`、`user/`、`tools/` | 开发文档，以及用户程序和宿主机工具的说明 |
 
 ## 最短启动步骤
 
