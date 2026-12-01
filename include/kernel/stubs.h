@@ -6,9 +6,6 @@
 
 /* 未实现的子系统接口，实现时迁入对应模块。 */
 
-/* TODO：Sv39 页表、权限和 TLB 刷新；当前 S-mode 使用物理地址。 */
-int vm_init(void);
-int vm_map(uptr va, uptr pa, usize size, u64 flags);
 
 /* TODO：M-mode 定时器转发或其他明确的 S-mode 定时方案。 */
 int timer_init(void);

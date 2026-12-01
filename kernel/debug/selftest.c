@@ -7,12 +7,17 @@
 static void test_page_blocks(void) {
     usize before = page_free_count();
     const usize pages_per_block = PAGE_BLOCK_SIZE / PAGE_SIZE;
-    uptr start = page_managed_begin();
-    usize prefix = (ALIGN_UP(start, PAGE_BLOCK_SIZE) - start) / PAGE_SIZE;
+    usize prefix = 0;
     void *prefix_pages[PAGE_BLOCK_SIZE / PAGE_SIZE];
-    for (usize i = 0; i < prefix; ++i) {
-        prefix_pages[i] = page_alloc();
-        KASSERT((uptr)prefix_pages[i] == start + i * PAGE_SIZE);
+    for (;;) {
+        void *page = page_alloc();
+        KASSERT(page);
+        if ((uptr)page % PAGE_BLOCK_SIZE == 0) {
+            page_free(page);
+            break;
+        }
+        KASSERT(prefix < pages_per_block);
+        prefix_pages[prefix++] = page;
     }
 
     u8 *first = page_alloc_block();

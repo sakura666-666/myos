@@ -11,7 +11,9 @@ SECTIONS {
         __global_pointer$ = . + 0x800;
         *(.data .data.* .sdata .sdata.*)
     } >RAM :data
-    .bss (NOLOAD) : ALIGN(16) {
+    __ro_start = ADDR(.rodata);
+    __rw_start = ALIGN(ADDR(.rodata) + SIZEOF(.rodata), 4096);
+    .bss (NOLOAD) : ALIGN(4096) {
         __bss_start = .;
         *(.bss .bss.* .sbss .sbss.*) *(COMMON)
         . = ALIGN(8);

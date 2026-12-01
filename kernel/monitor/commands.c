@@ -7,6 +7,7 @@
 #include <arch/riscv/csr.h>
 #include <boot/info.h>
 #include <mm/page.h>
+#include <mm/vm.h>
 #include <platform/power.h>
 #include <lib/string.h>
 static void execute(const char *line) {
@@ -16,7 +17,7 @@ static void execute(const char *line) {
         printk(KERNEL_NAME " " KERNEL_VERSION " | RV64 | S-mode | one active hart\n");
         printk("hart=%lu dtb=%p (recorded, not parsed)\n", boot_info.hart_id,
                (void *)boot_info.dtb_address);
-        printk("paging=OFF; timer/process/syscall/filesystem=TODO\n");
+        printk("paging=%s; timer/process/syscall/filesystem=TODO\n", vm_enabled() ? "Sv39" : "OFF");
     } else if (!strcmp(line, "mem"))
         printk("free pages=%lu, page size=%lu, managed start=%p\n",
                page_free_count(), PAGE_SIZE, (void *)page_managed_begin());

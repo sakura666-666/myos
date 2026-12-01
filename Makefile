@@ -30,6 +30,7 @@ QEMU_ARGS := -machine virt -m 128M -smp 1 -bios none -kernel $(BUILD)/kernel.elf
 
 .PHONY: all check-tools run test debug gdb clean disasm help
 all: $(BUILD)/kernel.elf
+	@printf "内核已就绪：%s\n" "$<"
 
 check-tools:
 	@command -v $(firstword $(KCC)) >/dev/null 2>&1 || { echo '找不到交叉编译器，请看 docs/01-快速开始.md'; exit 1; }
@@ -37,12 +38,15 @@ check-tools:
 
 $(BUILD)/%.o: %.c | check-tools
 	@mkdir -p $(dir $@)
-	$(KCC) $(CFLAGS) -c $< -o $@
+	@printf "  CC  %s\n" "$<"
+	$(if $(filter 1,$(V)),,@)$(KCC) $(CFLAGS) -c $< -o $@
 $(BUILD)/%.o: %.S | check-tools
 	@mkdir -p $(dir $@)
-	$(KCC) $(ASFLAGS) -c $< -o $@
+	@printf "  AS  %s\n" "$<"
+	$(if $(filter 1,$(V)),,@)$(KCC) $(ASFLAGS) -c $< -o $@
 $(BUILD)/kernel.elf: $(OBJECTS) arch/riscv/kernel.ld Makefile
-	$(KCC) $(LINKFLAGS) $(OBJECTS) -o $@
+	@printf "  LD  %s\n" "$@"
+	$(if $(filter 1,$(V)),,@)$(KCC) $(LINKFLAGS) $(OBJECTS) -o $@
 
 run: all
 	$(QEMU) $(QEMU_ARGS)
@@ -58,5 +62,5 @@ disasm: all
 clean:
 	rm -rf -- $(BUILD)
 help:
-	@printf '%s\n' 'make / make run / make test / make debug / make gdb / make disasm / make clean'
+	@printf '%s\n' 'make         编译内核' 'make run     编译并启动 QEMU（输入 halt 退出）' 'make test    编译并运行自动测试' 'make debug   启动 QEMU 等待调试器' 'make gdb     连接调试器' 'make disasm  生成反汇编' 'make clean   清理构建产物' 'make V=1     显示完整编译命令'
 -include $(OBJECTS:.o=.d)

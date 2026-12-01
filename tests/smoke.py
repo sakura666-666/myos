@@ -57,11 +57,12 @@ def main():
             proc.stdin.flush()
             time.sleep(0.02)
     try:
+        expect('[vm] Sv39 alias test passed')
         expect('[test] PASS: 64 KiB blocks, packing, reuse')
         expect('[test] PASS: pages, zero-fill, reuse, memory/string helpers')
         expect('eastos> ')
         send('info')
-        expect('paging=OFF; timer/process/syscall/filesystem=TODO')
+        expect('paging=Sv39; timer/process/syscall/filesystem=TODO')
         expect('eastos> ')
         send('test')
         expect('[test] PASS: 64 KiB blocks, packing, reuse')

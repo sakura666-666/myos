@@ -17,9 +17,9 @@
 
 ## 尚未实现
 
-Sv39 分页、堆分配器、时钟/外部中断、用户态陷阱入口、进程创建和调度、系统调用服务、磁盘驱动、文件系统、用户程序都还需要后续开发。预留接口统一放在 `kernel/stubs.c` 和 `include/kernel/stubs.h`，调用返回 `-K_ENOSYS`，不会将空实现报告为成功。
+用户地址空间、堆分配器、时钟/外部中断、用户态陷阱入口、进程创建和调度、系统调用服务、磁盘驱动、文件系统、用户程序都还需要后续开发。预留接口统一放在 `kernel/stubs.c` 和 `include/kernel/stubs.h`，调用返回 `-K_ENOSYS`，不会将空实现报告为成功。
 
-当前是**一个工作 hart、关闭中断、关闭分页的内核骨架**。命令行是 S-mode 内核 monitor，不是用户态 shell。上下文切换汇编虽已提供，尚未由调度器接入。
+当前是**一个工作 hart、关闭中断、已启用 Sv39 内核分页的内核骨架**。命令行是 S-mode 内核 monitor，不是用户态 shell。上下文切换汇编虽已提供，尚未由调度器接入。
 
 ## 文件布局
 
@@ -31,7 +31,7 @@ Sv39 分页、堆分配器、时钟/外部中断、用户态陷阱入口、进�
 | `kernel/debug/`、`kernel/sync/` | 自检、断言和锁 |
 | `drivers/serial/`、`platform/qemu_virt/` | UART 驱动和 QEMU 关机 |
 | `include/`、`lib/` | 内核头文件和基础函数 |
-| `kernel/stubs.c`、`include/kernel/stubs.h` | 分页、时钟、进程、调度、系统调用、块设备和 VFS 的预留接口 |
+| `kernel/stubs.c`、`include/kernel/stubs.h` | 时钟、进程、调度、系统调用、块设备和 VFS 的预留接口 |
 | `Makefile`、`.vscode/`、`scripts/`、`tests/` | 构建、调试、环境检查和 QEMU 冒烟测试 |
 | `docs/`、`user/`、`tools/` | 开发文档，以及用户程序和宿主机工具的说明 |
 
