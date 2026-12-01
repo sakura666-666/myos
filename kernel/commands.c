@@ -22,7 +22,7 @@ static void execute(const char *line) {
         printk(KERNEL_NAME " " KERNEL_VERSION " | RV64 | S-mode | one active hart\n");
         printk("hart=%lu dtb=%p (recorded, not parsed)\n", boot_info.hart_id,
                (void *)boot_info.dtb_address);
-        printk("paging=%s; user=embedded; syscalls=write,exit,yield,open,read,close,getpid; scheduler=round-robin; filesystem=ramfs\n", vm_enabled() ? "Sv39" : "OFF");
+        printk("paging=%s; user=ELF; scheduler=round-robin; replacement=Clock; filesystem=disk\n", vm_enabled() ? "Sv39" : "OFF");
     } else if (!strcmp(line, "mem"))
         printk("free pages=%lu, page size=%lu, managed start=%p\n",
                page_free_count(), PAGE_SIZE, (void *)page_managed_begin());

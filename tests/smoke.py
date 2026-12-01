@@ -10,7 +10,7 @@ import threading
 import time
 from pathlib import Path
 
-def main():
+def main(data_disk, expected_counter):
     parser = argparse.ArgumentParser()
     parser.add_argument('--qemu', default='qemu-system-riscv64')
     parser.add_argument('--kernel', default='build/kernel.elf')
@@ -32,6 +32,8 @@ def main():
     command += ['-global', 'virtio-mmio.force-legacy=false', '-drive',
                 f'if=none,format=raw,readonly=on,id=bootvol,file={test_image}',
                 '-device', 'virtio-blk-device,drive=bootvol']
+    command += ['-drive', f'if=none,id=eastdata,file={data_disk},format=raw,cache=writethrough',
+                '-device', 'virtio-blk-device,drive=eastdata']
     proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, bufsize=0)
     stream = queue.Queue()
@@ -89,12 +91,29 @@ def main():
         expect('hello from ELF')
         expect('[run] result=7')
         expect('eastos> ')
+        send('run counter.elf')
+        expect(f'[run] result={expected_counter}')
+        expect('eastos> ')
+        send('run memory.elf')
+        expect('[run] result=37')
+        expect('eastos> ')
+        send('run shell.elf')
+        expect('sh> ')
+        send('ls')
+        expect('/counter')
+        expect('sh> ')
+        send('diskhello.elf')
+        expect('hello from ELF')
+        expect('sh> ')
+        send('exit')
+        expect('[run] result=0')
+        expect('eastos> ')
         send('run hello')
         expect('hello EastOS')
         expect('[run] exit=0')
         expect('eastos> ')
         send('info')
-        expect('paging=Sv39; user=embedded; syscalls=write,exit,yield,open,read,close,getpid; scheduler=round-robin; filesystem=ramfs')
+        expect('paging=Sv39; user=ELF; scheduler=round-robin; replacement=Clock; filesystem=disk')
         expect('eastos> ')
         send('test')
         expect('hello EastOS')
@@ -129,4 +148,10 @@ def main():
         proc.stdout.close()
         temp_disk.cleanup()
 if __name__ == '__main__':
-    main()
+    with tempfile.TemporaryDirectory() as directory:
+        data_disk = Path(directory) / 'data.img'
+        with data_disk.open('wb') as f:
+            f.truncate(4 * 1024 * 1024)
+        main(data_disk, 1)
+        main(data_disk, 2)
+        print('PERSIST PASS: counter survived a second QEMU boot')

@@ -59,7 +59,7 @@ struct elf_header {
 };
 struct program_header { u32 type, flags; u64 offset, va, pa, filesz, memsz, align; };
 _Static_assert(sizeof(struct elf_header) == 64 && sizeof(struct program_header) == 56, "ELF64 ABI");
-int disk_load_elf(const char *name, u8 *page, uptr base, uptr *entry) {
+int disk_load_elf(const char *name, u8 *page, uptr base, uptr *entry, unsigned slot, usize *data_size) {
     struct disk_file f;
     int rc = lookup(name, &f);
     if (rc) return rc;
@@ -71,12 +71,28 @@ int disk_load_elf(const char *name, u8 *page, uptr base, uptr *entry) {
         !e.phnum || e.phnum > 32 || e.phoff > f.size || e.phnum * e.phsize > f.size - e.phoff)
         return -K_EINVAL;
     bool loaded = false;
+    *data_size=0;
     for (unsigned i = 0; i < e.phnum; ++i) {
         struct program_header p;
         rc = read_at(&f, e.phoff + i * e.phsize, &p, sizeof(p));
         if (rc) return rc;
         if (p.type == 2 || p.type == 3) return -K_EINVAL;
         if (p.type != 1) continue;
+        if (p.flags==6 && p.va==USER_DATA_BASE) {
+            if (*data_size || p.filesz>p.memsz || p.memsz>USER_DATA_PAGES*PAGE_SIZE ||
+                p.offset>f.size || p.filesz>f.size-p.offset ||
+                (p.align>1 && ((p.align&(p.align-1)) || ((p.va-p.offset)&(p.align-1))))) return -K_EINVAL;
+            *data_size=p.memsz;
+            for (usize offset=0; offset<((p.memsz+4095)&~4095UL); offset+=512) {
+                u8 block[512]={0};
+                if (offset<p.filesz) {
+                    usize n=p.filesz-offset; if (n>512) n=512;
+                    if (read_at(&f,p.offset+offset,block,n)) return -K_EINVAL;
+                }
+                if (block_write(SWAP_SECTOR(slot,0)+offset/512,block)) return -K_EINVAL;
+            }
+            continue;
+        }
         if (loaded || p.flags != 5 || p.va != base || p.filesz > p.memsz || p.memsz > PAGE_SIZE ||
             e.entry < base || e.entry - base >= p.filesz || (e.entry & 1) ||
             (p.align > 1 && ((p.align & (p.align-1)) || ((p.va-p.offset) & (p.align-1))))) return -K_EINVAL;

@@ -1,0 +1,38 @@
+#pragma once
+#include <arch/riscv/trap.h>
+#include <kernel/stubs.h>
+#include <mm/page.h>
+#define PTE_A 64UL
+#define PTE_D 128UL
+#define USER_TEXT 0x40000000UL
+#define USER_STACK (USER_TEXT + 2 * PAGE_SIZE)
+struct user_context {
+    struct trap_frame regs;
+    uptr kernel_sp;
+};
+_Static_assert(__builtin_offsetof(struct user_context, kernel_sp) == TF_SIZE, "kernel stack offset");
+extern void user_step(struct user_context *ctx);
+
+struct user_task {
+    struct user_context ctx;
+    u8 *stack;
+    struct file_handle files[4];
+    u64 *table, *middle, *leaf;
+    usize data_size;
+    unsigned slot, hand;
+    struct { u8 *frame; unsigned page; } resident[3];
+    u8 *owned_text;
+    bool input_wait;
+    unsigned parent, waiting;
+    u64 wake_time;
+    unsigned pid;
+    enum process_state state;
+    i64 status;
+};
+
+void select_table(u64 *table);
+bool prepare_task(struct user_task *t, const u8 *text);
+u8 *data_page(struct user_task *t,uptr addr);
+void release_task(struct user_task *t);
+void select_kernel_table(void);
+unsigned run_tasks(struct user_task *,usize,const u8 *);

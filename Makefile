@@ -17,13 +17,13 @@ GDB_ENDPOINT = $(GDB_BIND):$(GDB_PORT)
 ARCH_FLAGS := -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax
 COMMON_FLAGS := $(ARCH_FLAGS) -ffreestanding -fno-builtin -fno-stack-protector \
 -fno-pie -fno-pic -fno-omit-frame-pointer -fno-common -msmall-data-limit=0 \
--ffunction-sections -fdata-sections -Iinclude -g3 -O2 -MMD -MP
+-ffunction-sections -fdata-sections -Ikernel/include -g3 -O2 -MMD -MP
 CFLAGS := $(COMMON_FLAGS) -std=gnu11 -Wall -Wextra -Werror
 ASFLAGS := $(COMMON_FLAGS)
 LINKFLAGS := $(ARCH_FLAGS) -nostdlib -static -no-pie -Wl,--build-id=none \
--Wl,--no-relax -Wl,-e,_entry -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,$(BUILD)/kernel.map
-SOURCES_C := $(shell find boot arch kernel drivers platform lib -name '*.c' | sort)
-SOURCES_S := $(shell find boot arch user -name '*.S' | sort)
+-Wl,--no-relax -Wl,-e,_entry -Wl,-T,kernel/arch/riscv/kernel.ld -Wl,-Map,$(BUILD)/kernel.map
+SOURCES_C := $(shell find kernel -name '*.c' | sort)
+SOURCES_S := $(shell find kernel -name '*.S' | sort) user/hello.S
 OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(SOURCES_C)) $(patsubst %.S,$(BUILD)/%.o,$(SOURCES_S))
 QEMU_ARGS := -machine virt -m 128M -smp 1 -bios none -kernel $(BUILD)/kernel.elf \
 -display none -serial stdio -monitor none -no-reboot
@@ -44,18 +44,30 @@ $(BUILD)/%.o: %.S | check-tools
 	@mkdir -p $(dir $@)
 	@printf "  AS  %s\n" "$<"
 	$(if $(filter 1,$(V)),,@)$(KCC) $(ASFLAGS) -c $< -o $@
-$(BUILD)/kernel.elf: $(OBJECTS) arch/riscv/kernel.ld Makefile
+$(BUILD)/kernel.elf: $(OBJECTS) kernel/arch/riscv/kernel.ld Makefile
 	@printf "  LD  %s\n" "$@"
 	$(if $(filter 1,$(V)),,@)$(KCC) $(LINKFLAGS) $(OBJECTS) -o $@
 
-$(BUILD)/diskhello.elf: apps/diskhello.S apps/user.ld
+$(BUILD)/%.elf: user/%.S user/user.ld
 	@mkdir -p $(BUILD)
-	$(KCC) $(ARCH_FLAGS) -nostdlib -static -no-pie -Wl,--build-id=none,-T,apps/user.ld -o $@ $<
+	$(KCC) $(ARCH_FLAGS) -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/user.ld -o $@ $<
 
-$(BUILD)/boot.tar: $(BUILD)/diskhello.elf
-	tar --format=ustar -cf $@ -C $(BUILD) diskhello.elf
+$(BUILD)/memory.elf: user/memory.c user/memory.ld
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) -O2 -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o $@ $<
+
+USER_APPS := diskhello.elf shell.elf memory.elf counter.elf
+$(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS))
+	tar --format=ustar -cf $@ -C $(BUILD) $(USER_APPS)
 
 QEMU_ARGS += -global virtio-mmio.force-legacy=false -drive if=none,format=raw,readonly=on,id=bootvol,file=$(BUILD)/boot.tar -device virtio-blk-device,drive=bootvol
+
+DATA_DISK ?= $(BUILD)/east-data.img
+$(DATA_DISK):
+	@mkdir -p $(dir $@)
+	@test -e $@ || truncate -s 4M $@
+run debug: $(DATA_DISK)
+QEMU_ARGS += -drive if=none,id=eastdata,file=$(DATA_DISK),format=raw,cache=writethrough -device virtio-blk-device,drive=eastdata
 
 run: all
 	$(QEMU) $(QEMU_ARGS)

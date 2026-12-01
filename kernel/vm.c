@@ -1,3 +1,4 @@
+#include <kernel/process.h>
 #include <arch/riscv/trap.h>
 #include <kernel/console.h>
 #include <kernel/stubs.h>
@@ -13,8 +14,6 @@
 #define PTE_R 2UL
 #define PTE_W 4UL
 #define PTE_X 8UL
-#define PTE_A 64UL
-#define PTE_D 128UL
 #define SATP_SV39 (8UL << 60)
 
 extern char __ro_start[], __rw_start[];
@@ -77,18 +76,9 @@ void vm_init(void) {
 }
 
 /* The embedded program owns one otherwise empty 1 GiB root slot. */
-#define USER_TEXT 0x40000000UL
-#define USER_STACK (USER_TEXT + 2 * PAGE_SIZE)
 #define PTE_U 16UL
 
 extern const char user_image[], user_image_end[], user_ro_test[];
-struct user_context {
-    struct trap_frame regs;
-    uptr kernel_sp;
-};
-_Static_assert(__builtin_offsetof(struct user_context, kernel_sp) == TF_SIZE, "kernel stack offset");
-extern void user_step(struct user_context *ctx);
-
 static i64 user_write(const struct trap_frame *f, const u8 *text, const u8 *stack) {
     uptr addr = f->x[11];
     usize len = f->x[12];
@@ -127,109 +117,65 @@ static i64 run_image(const u8 *text, const u8 *stack, bool check_ro) {
 }
 
 extern const char user_worker[];
-struct user_task {
-    struct user_context ctx;
-    u8 *stack;
-    struct file_handle files[4];
-    unsigned pid;
-    enum process_state state;
-    i64 status;
-};
-
-static i64 task_io(struct user_task *task, const u8 *text) {
-    struct trap_frame *f = &task->ctx.regs;
-    u64 call = f->x[17];
-    if (call == SYS_GETPID) return task->pid;
-    if (call == SYS_WRITE && f->x[10] == 1) return user_write(f, text, task->stack);
-    if (call == SYS_OPEN) {
-        uptr addr = f->x[10];
-        uptr base = addr & ~(PAGE_SIZE - 1UL);
-        if (base != USER_TEXT && base != USER_STACK) return -K_EINVAL;
-        const u8 *page = base == USER_TEXT ? text : task->stack;
-        usize off = addr - base;
-        char path[32];
-        for (usize i = 0; i < sizeof(path) && off + i < PAGE_SIZE; ++i) {
-            path[i] = page[off+i];
-            if (path[i]) continue;
-            for (unsigned k = 0; k < 4; ++k) {
-                if (task->files[k].node) continue;
-                int rc = vfs_open(path, &task->files[k].node);
-                task->files[k].offset = 0;
-                return rc ? rc : (int)k + 3;
-            }
-            return -K_ENOSPC;
-        }
-        return -K_EINVAL;
-    }
-    if (call != SYS_CLOSE && call != SYS_READ && call != SYS_WRITE) return -K_ENOSYS;
-    u64 fd = f->x[10];
-    if (fd < 3 || fd >= 7 || !task->files[fd-3].node) return -K_EBADF;
-    struct file_handle *file = &task->files[fd-3];
-    if (call == SYS_CLOSE) {
-        *file = (struct file_handle){0};
-        return 0;
-    }
-    uptr addr = f->x[11];
-    uptr base = addr & ~(PAGE_SIZE - 1UL);
-    usize off = addr - base, len = f->x[12];
-    if (len > PAGE_SIZE - off) return -K_EINVAL;
-    if (base == USER_TEXT && call == SYS_WRITE) return file_write(file, text + off, len);
-    if (base != USER_STACK) return -K_EINVAL;
-    if (call == SYS_READ) return file_read(file, task->stack + off, len);
-    return file_write(file, task->stack + off, len);
+static u64 table_entry(const void *page) {
+    return (((uptr)page >> 12) << 10) | PTE_V;
 }
-
-/* One immutable image, one private writable stack mapping per runnable task. */
-static unsigned run_tasks(struct user_task *tasks, usize count, u64 *stack_leaf,
-                          const u8 *text) {
-    usize live = count;
-    unsigned preemptions = 0;
-    __asm__ volatile("csrci sip, 2; csrsi sie, 2" ::: "memory");
-    while (live) {
-        for (usize i = 0; i < count; ++i) {
-            struct user_task *task = &tasks[i];
-            if (task->state != PROC_READY) continue;
-            task->state = PROC_RUNNING;
-            *stack_leaf = (((uptr)task->stack >> 12) << 10) |
-                PTE_V | PTE_U | PTE_R | PTE_W | PTE_A | PTE_D;
-            __asm__ volatile("sfence.vma" ::: "memory");
-            struct trap_frame *f = &task->ctx.regs;
-            while (task->state == PROC_RUNNING) {
-                user_step(&task->ctx);
-                if (f->scause == ((1UL << 63) | 1)) {
-                    __asm__ volatile("csrci sip, 2" ::: "memory");
-                    ++preemptions;
-                    task->state = PROC_READY;
-                    continue;
-                }
-                if (f->scause == 8) {
-                    f->sepc += 4;
-                    if (f->x[17] == SYS_YIELD) {
-                        f->x[10] = 0;
-                        task->state = PROC_READY;
-                        continue;
-                    }
-                    if (f->x[17] != SYS_EXIT) {
-                        f->x[10] = task_io(task, text);
-                        continue;
-                    }
-                    task->status = (i64)f->x[10];
-                } else {
-                    task->status = -K_EINVAL;
-                }
-                task->state = PROC_ZOMBIE;
-                *stack_leaf = 0;
-                __asm__ volatile("sfence.vma" ::: "memory");
-                page_free(task->stack);
-                task->stack = NULL;
-                --live;
-            }
-        }
-    }
-    __asm__ volatile("csrci sie, 2; csrci sip, 2" ::: "memory");
-    return preemptions;
+void select_table(u64 *table) {
+    u64 satp = SATP_SV39 | ((uptr)table >> 12);
+    __asm__ volatile("sfence.vma; csrw satp,%0; sfence.vma" :: "r"(satp) : "memory");
 }
-
+bool prepare_task(struct user_task *t, const u8 *text) {
+    t->table = page_alloc(); t->middle = page_alloc(); t->leaf = page_alloc();
+    if (!t->table || !t->middle || !t->leaf) return false;
+    memcpy(t->table, root, PAGE_SIZE);
+    t->table[USER_TEXT >> 30] = table_entry(t->middle);
+    t->middle[0] = table_entry(t->leaf);
+    t->leaf[0] = table_entry(text) | PTE_U | PTE_R | PTE_X | PTE_A;
+    t->leaf[(USER_STACK >> 12) & 511] = table_entry(t->stack) | PTE_U | PTE_R | PTE_W | PTE_A | PTE_D;
+    return true;
+}
+/* Three resident writable pages per process; RISC-V sets A/D on access. */
+u8 *data_page(struct user_task *t,uptr addr) {
+    if (addr<USER_DATA_BASE || addr-USER_DATA_BASE>=t->data_size) return NULL;
+    unsigned page=(addr-USER_DATA_BASE)/PAGE_SIZE;
+    unsigned first=(USER_DATA_BASE>>12)&511;
+    u64 *pte=&t->leaf[first+page];
+    if (*pte&PTE_V) return (u8 *)((*pte>>10)<<12);
+    for (;;) {
+        unsigned i=t->hand; t->hand=(i+1)%3;
+        u8 *frame=t->resident[i].frame;
+        if (frame) {
+            unsigned old=t->resident[i].page;
+            u64 *victim=&t->leaf[first+old];
+            if (*victim&PTE_A) { *victim &= ~PTE_A; continue; }
+            if (*victim&PTE_D) {
+                for (unsigned j=0;j<8;++j)
+                    if (block_write(SWAP_SECTOR(t->slot,old)+j,frame+j*512)) return NULL;
+            }
+            *victim=0;
+        } else {
+            frame=page_alloc(); if (!frame) return NULL;
+            t->resident[i].frame=frame;
+        }
+        for (unsigned j=0;j<8;++j)
+            if (data_read(SWAP_SECTOR(t->slot,page)+j,frame+j*512)) {
+                page_free(frame); t->resident[i].frame=NULL; return NULL;
+            }
+        t->resident[i].page=page;
+        *pte=table_entry(frame)|PTE_R|PTE_W|PTE_U|PTE_A;
+        return frame;
+    }
+}
+void release_task(struct user_task *t) {
+    for (unsigned i=0;i<3;++i) if (t->resident[i].frame) page_free(t->resident[i].frame);
+    if (t->table) page_free(t->table);
+    if (t->middle) page_free(t->middle);
+    if (t->leaf) page_free(t->leaf);
+    if (t->stack) page_free(t->stack);
+    if (t->owned_text) page_free(t->owned_text);
+    t->table = t->middle = t->leaf = NULL;
+    t->stack = t->owned_text = NULL;
+}
 struct image_pages {
     u8 *text, *stack;
     u64 *stack_leaf;
@@ -266,11 +212,11 @@ static void unload_embedded_image(struct image_pages *pages) {
     page_free(pages->text);
 }
 
-static i64 run_loaded_image(struct image_pages pages, uptr entry) {
-    struct user_task task = {.state = PROC_READY, .pid = 1, .stack = pages.stack};
+static i64 run_loaded_image(struct image_pages pages, uptr entry, usize data_size) {
+    struct user_task task = {.state = PROC_READY, .pid = 1, .stack = pages.stack, .data_size=data_size};
     task.ctx.regs.x[2] = USER_STACK + PAGE_SIZE;
     task.ctx.regs.sepc = entry;
-    run_tasks(&task, 1, pages.stack_leaf, pages.text);
+    run_tasks(&task, 1, pages.text);
     pages.stack = NULL; /* Reaped at task exit. */
     unload_embedded_image(&pages);
     return task.status;
@@ -279,19 +225,23 @@ static i64 run_loaded_image(struct image_pages pages, uptr entry) {
 i64 user_run_hello(void) {
     struct image_pages pages;
     load_embedded_image(&pages);
-    return run_loaded_image(pages, USER_TEXT);
+    return run_loaded_image(pages, USER_TEXT,0);
 }
 
 i64 user_run_disk(const char *name) {
+    usize before=page_free_count();
     struct image_pages pages = { .text = page_alloc() };
     if (!pages.text) return -K_ENOMEM;
     uptr entry;
-    int rc = disk_load_elf(name, pages.text, USER_TEXT, &entry);
+    usize data_size;
+    int rc = disk_load_elf(name, pages.text, USER_TEXT, &entry,0,&data_size);
     if (rc) { page_free(pages.text); return rc; }
     pages.stack = page_alloc();
     if (!pages.stack) { page_free(pages.text); return -K_ENOMEM; }
     map_user_image(&pages);
-    return run_loaded_image(pages, entry);
+    i64 status=run_loaded_image(pages,entry,data_size);
+    KASSERT(page_free_count()==before);
+    return status;
 }
 
 void user_selftest(void) {
@@ -311,7 +261,7 @@ void user_selftest(void) {
         task->ctx.regs.x[10] = task->pid;
         task->ctx.regs.sepc = USER_TEXT + (uptr)user_worker - (uptr)user_image;
     }
-    KASSERT(run_tasks(workers, 2, pages.stack_leaf, pages.text) > 0);
+    KASSERT(run_tasks(workers, 2, pages.text) > 0);
     for (unsigned i = 0; i < 2; ++i) {
         KASSERT(workers[i].state == PROC_ZOMBIE);
         KASSERT(workers[i].status == (i64)workers[i].pid);
@@ -321,3 +271,5 @@ void user_selftest(void) {
     KASSERT(page_free_count() == before);
     printk("[user] PASS: read-only fault, write, exit, page reclaim\n");
 }
+
+void select_kernel_table(void) { select_table(root); }

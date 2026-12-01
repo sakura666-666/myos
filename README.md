@@ -1,77 +1,217 @@
-# EastOS：操作系统原理赛比赛内核骨架
+# EastOS 项目指南
 
-这是独立于课程仓库的比赛项目起点。目标平台是 **RISC-V 64 位 / QEMU virt / 128 MiB 内存**，开发环境为你已有的 Ubuntu 22.04 虚拟机。
+EastOS 是一个可以在 QEMU 上启动的 64 位 RISC-V 内核。开发时，VS Code 通过 SSH 打开 Ubuntu 上的源码，Ubuntu 负责编译，QEMU 模拟运行内核的 RISC-V 计算机。看到 `eastos>` 时，你已经进入自己编译的内核。
 
-先看 [复制到虚拟机并用 VS Code 打开](docs/00-上传与VSCode.md)，再看 [快速开始](docs/01-快速开始.md)。
+## 第一次运行
 
-## 当前能做什么
+在远程 VS Code 打开含有 Makefile 的项目根目录，新建终端。需要 GNU Make、RISC-V 交叉 GCC 和配套 binutils、qemu-system-riscv64、Python 3。Makefile 会寻找 riscv64-unknown-elf- 或 riscv64-linux-gnu- 等工具前缀。按顺序执行：
 
-- 内置用户程序通过 U-mode 的 write 和 exit 打印并退出。make test 同时检查只读页故障和内存回收。
-
-- 自己的汇编入口清零 BSS、建立启动栈，进入 C 代码。
-- 自己配置 PMP 和异常委托，从 M-mode 进入 S-mode；不依赖 OpenSBI。
-- UART 串口输出、简单格式化打印、轮询输入。
-- 按需分配 4 KiB 物理页或 64 KiB 对齐的连续物理块。小页优先使用已拆开的块，分配时清零，释放时检查地址和分配类型。
-- S-mode 异常上下文保存、断点异常处理与返回；其他异常打印诊断并停止。
-- 启动自检、内核调试命令、QEMU 自动冒烟测试。
-- 一条 `make` 编译，`make run` 启动，`make test` 自动检查。
-- VS Code 构建任务和 GDB 连接配置。
-
-## 尚未实现
-
-用户地址空间、堆分配器、时钟/外部中断、进程创建和调度、通用系统调用服务、磁盘驱动、文件系统、外部用户程序加载都还需要后续开发。预留接口统一放在 `kernel/stubs.c` 和 `include/kernel/stubs.h`，调用返回 `-K_ENOSYS`，不会将空实现报告为成功。
-
-当前是**一个工作 hart、关闭中断、已启用 Sv39 内核分页的内核骨架**。命令行是 S-mode 内核 monitor，不是用户态 shell。上下文切换汇编虽已提供，尚未由调度器接入。
-
-## 文件布局
-
-| 路径 | 内容 |
-| --- | --- |
-| `boot/`、`arch/riscv/` | 启动入口、特权级切换、链接布局、陷阱处理 |
-| `kernel/init/`、`kernel/mm/` | 内核初始化和物理页分配 |
-| `kernel/console/`、`kernel/monitor/` | 控制台、格式化输出和调试命令 |
-| `kernel/debug/`、`kernel/sync/` | 自检、断言和锁 |
-| `drivers/serial/`、`platform/qemu_virt/` | UART 驱动和 QEMU 关机 |
-| `include/`、`lib/` | 内核头文件和基础函数 |
-| `kernel/stubs.c`、`include/kernel/stubs.h` | 时钟、进程、调度、系统调用、块设备和 VFS 的预留接口 |
-| `Makefile`、`.vscode/`、`scripts/`、`tests/` | 构建、调试、环境检查和 QEMU 冒烟测试 |
-| `docs/`、`user/`、`tools/` | 开发文档，以及用户程序和宿主机工具的说明 |
-
-## 最短启动步骤
-
-在 Ubuntu 中进入本项目根目录：
-
-```bash
-cd ~/competition/eastos
-bash scripts/check-env.sh
+~~~sh
+make check-tools
 make
 make test
 make run
-```
+~~~
 
-看到 `eastos>` 后输入 `help`。输入 `halt` 退出模拟器。
+前三步分别检查工具、编译并执行自动回归。测试会启动两次 QEMU，看到两次 `SMOKE PASS` 和最后的 `PERSIST PASS`，表示启动和跨重启持久化检查通过。第四步留下交互式串口。在内核提示符输入以下命令，每行回车一次：
 
-无需 `sudo make`。不要把源文件复制到课程仓库，也不要从课程仓库调用本项目的构建命令。
+~~~text
+run diskhello.elf
+run memory.elf
+run shell.elf
+ls
+exit
+halt
+~~~
 
-## 后续阅读
+第一条验证磁盘程序装载，第二条运行多进程换页测试（预期返回 37）。第三条进入用户态 shell，`ls` 在用户态列文件，`exit` 返回内核监视器，`halt` 关闭模拟机并回到 Ubuntu。要看构建选项用 `make help`；调试时在两个 Ubuntu 终端先后运行 `make debug` 和 `make gdb`（默认 gdb-multiarch）。
 
-- [上传与 VS Code](docs/00-上传与VSCode.md)
-- [构建、运行和排错](docs/01-快速开始.md)
-- [模块边界与启动路径](docs/02-架构与模块.md)
-- [VS Code / GDB 调试](docs/03-调试.md)
-- [比赛开发路线与过程记录](docs/04-开发路线.md)
-- [设计文档模板](docs/设计文档模板.md)
-- [开发日志模板](docs/开发日志模板.md)
-- [来源和 AI 辅助记录](docs/05-来源与AI辅助.md)
+## 先理解三个边界
 
-EastOS 是临时项目名，可以在 `include/kernel/config.h` 中改显示名称。
+- **内核与用户程序**。内核运行在 S 态，管理硬件和页表；用户进程运行在 U 态，通过 `ecall` 请求内核读写、等待或退出。用户态汇编、C 源码放在 user，替用户进程建立页表和保存调度状态的代码放在 kernel。
+- **物理页与虚拟地址**。Sv39 用三级页表把进程看到的地址翻译成物理地址。当前页粒度为 4 KiB，分配器也能提供连续的 64 KiB 块。Clock 换页在进程数据页的驻留配额内运行，代码和栈保持驻留。独立页表使两个进程可以在相同虚拟地址保存不同数据。
+- **程序盘与数据盘**。构建过程把用户 ELF（含入口地址和各段布局的可执行文件）打包进启动归档。内核按名查找程序并装入内存。可写数据盘保存文件数据并提供换页空间；counter 示例用两次启动验证持久化。
 
-## 当前可运行的单核功能
+## 内核怎么读、怎么检查
 
-在 Ubuntu 项目根目录执行 `make test` 可启动 QEMU 完成回归。用 `make run` 进入监视器，输入 `run hello` 运行内置用户程序并查看退出码，`test` 重跑自测，`halt` 关机。
+先追一遍 `run diskhello.elf`。用 VS Code 的 Ctrl+P 搜文件名，打开后用 Ctrl+Shift+O 跳到函数。以下路径都相对于 kernel/。
 
-QEMU virt 的机器定时器每 10 ms 转发一次中断。用户任务按轮转顺序运行，共享只读代码，各自保留寄存器、栈页和四个普通文件描述符。单层 RAM 文件系统按名称线性查找，最多 16 个文件，每个 1024 字节，关机后清空。自测覆盖时钟抢占、主动让出、退出回收以及用户态文件写入、关闭、重开和读取。
+| 顺序 | 打开的代码 | 检查什么 |
+|---|---|---|
+| 1 | [main.c](kernel/main.c) 的 kernel_main | 看控制台、异常入口、物理页和 Sv39 页表的初始化顺序，以及何时进入监视器。想追第一条指令，再看 [boot/entry.S](kernel/boot/entry.S) 和 [boot/start.c](kernel/boot/start.c)。 |
+| 2 | [commands.c](kernel/commands.c) 的 execute | 输入 run diskhello.elf 时如何取出文件名、调用 user_run_disk 并打印返回值。 |
+| 3 | [diskelf.c](kernel/diskelf.c) 的 disk_load_elf | 从 USTAR 查找文件、检查 ELF 头和装载段。扇区读取跟到 [virtio.c](kernel/drivers/block/virtio.c)。 |
+| 4 | [vm.c](kernel/vm.c) 的 user_run_disk → map_user_image → run_loaded_image | 代码页如何变为用户态可读可执行，独立栈页如何变为可读写，入口地址和初始栈指针在哪里设置。 |
+| 5 | [process.c](kernel/process.c) 的 run_tasks | 在这里区分时钟中断和系统调用，跟踪就绪、运行、退出和栈页回收。用户寄存器的保存恢复在 [user_entry.S](kernel/arch/riscv/user_entry.S)。 |
 
-## 从磁盘运行 ELF
+### 按问题查代码
 
-执行 make run 后，在 eastos> 输入 run diskhello.elf。程序从只读 VirtIO 磁盘上的 USTAR 根目录加载，输出 hello from ELF，退出码为 7。make 独立编译 apps/diskhello.S，生成 build/diskhello.elf 并打包到 build/boot.tar。当前加载器接受静态 RV64 ELF64 的一个只读可执行段，段起始地址为 0x40000000，大小最多 4096 字节，用户栈由内核单独分配。运行时创建的文件仍保存在 RAM。make test 同时检查正常退出、文件缺失和截断的 ELF。
+- **内存**：先读 [page.c](kernel/page.c) 的分配与释放，再看 [selftest.c](kernel/selftest.c) 的分配、复用和回收测试。64 KiB 分配块由连续的 4 KiB 页组成。Sv39 映射和访问权限在 [vm.c](kernel/vm.c)。
+- **调度**：单核，10 ms 时钟，时间片轮转。定时器入口在 [mtimer.S](kernel/arch/riscv/mtimer.S)。在 run_tasks 中看被抢占的任务如何回到就绪态。
+- **文件**：启动盘提供只读 ELF；用户态文件经 [ramfs.c](kernel/ramfs.c) 写入独立数据盘。文件描述符和缓冲区检查在 process.c 的 task_io。
+
+### 自己验一次
+
+1. 在项目根目录执行 `make test`。[测试脚本](tests/smoke.py) 是验收清单，每个 send 后的 expect 都是一个可观察结果。
+2. 执行 `make run`，在 eastos> 先输入 `mem`，记下空闲页数。
+3. 输入 `run missing.elf`，预期 result=-2；再输入 `run diskhello.elf`，预期打印 hello from ELF 和 result=7。
+4. 再输入 `mem`，对照空闲页数。用 `test` 重跑内核自测，用 `halt` 退出。
+
+需要逐步调试时，在一个 Ubuntu 终端执行 `make debug`，另一个执行 `make gdb`。可在 kernel_main、user_run_disk 和 run_tasks 处设断点。
+
+### 进程与换页验收
+
+在监视器运行 run memory.elf。父进程启动两个相同的子程序，每个进程有独立的 Sv39 根页表，在相同地址读写全局变量和多页 BSS，最终返回 37。每进程可写段最多 64 KiB，Clock 将其限制在三个常驻 4 KiB 页，读写缺页时换入，淘汰脏页时写入交换区。代码和栈常驻。
+
+run shell.elf 进入用户态命令行。输入 ls、cat /文件名 或 ELF 文件名，exit 返回监视器。make test 用同一张临时数据盘启动两次 QEMU，验证 /counter 的内容跨启动保留。make run 默认数据盘在 build/east-data.img，make clean 会清理 build；可用 make run DATA_DISK=/绝对路径/east-data.img 单独保管数据。
+
+## 用户程序怎么读、怎么检查
+
+从 [diskhello.S](user/diskhello.S) 的 _start 开始。这是一个独立链接的 RISC-V 程序，可以对照汇编逐行检查。
+
+| 读到哪里 | 在做什么 | 可观察结果 |
+|---|---|---|
+| 第一次 ecall 之前 | a0 放文件描述符 1，a1 指向字符串，a2 放 15 字节长度，a7 放系统调用号 1。 | 内核将 hello from ELF 和换行符写到控制台。 |
+| 第一次 ecall 返回 | a0 收到写入字节数 15，程序减去 8。 | 此时 a0 为 7。 |
+| 第二次 ecall | a7 放系统调用号 2，a0 作为退出码。 | 控制权回到监视器，打印 result=7。 |
+
+[user.ld](user/user.ld) 把入口链接到 0x40000000。根目录的 [Makefile](Makefile) 生成 build/diskhello.elf，再将它装入 build/boot.tar。当前加载器支持静态 RV64 ELF64、最多 4 KiB 的只读可执行段和最多 64 KiB 的可写数据段，栈由内核单独提供。
+
+### 两个示例怎么区分
+
+- [diskhello.S](user/diskhello.S) 是从磁盘装入的程序。在项目根目录执行 `make run`，看到 eastos> 后输入 `run diskhello.elf`。
+- [hello.S](user/hello.S) 是编入内核的用户态样例。输入 `run hello` 会看到 hello EastOS 和 exit=0。同一文件里的 user_worker 用于测试轮转、任务栈和文件读写。
+
+要检查系统调用，先找用户代码里的 ecall，再读 [process.c](kernel/process.c) 的 run_tasks 与 task_io。系统调用编号在 [stubs.h](kernel/include/kernel/stubs.h) 的 syscall_number 中。自动测试在项目根目录用 `make test`，退出模拟器用 `halt`。
+
+### 新的用户程序
+
+[shell.S](user/shell.S) 阻塞读取串口、spawn 子进程并 wait；[memory.c](user/memory.c) 测试多段 ELF、进程隔离和 Clock 换页；[counter.S](user/counter.S) 验证重新启动后仍能读回数据。
+
+## 逐文件索引
+
+每行链接都指向当前工作树中的文件。构建后出现的 build/ 保存内核 ELF、用户 ELF、启动归档及中间产物；要修改实现，从下面相应的源码进入。
+
+### 仓库根目录
+
+| 文件 | 职责与阅读提示 |
+|---|---|
+| [.editorconfig](.editorconfig) | 约定编辑器的缩进和换行格式。 |
+| [.gitattributes](.gitattributes) | 控制 Git 对不同文件的属性和换行处理。 |
+| [.gitignore](.gitignore) | 列出 Git 应忽略的构建产物等路径。 |
+| [Makefile](Makefile) | 从源码生成内核、用户 ELF 和启动归档，并提供运行、测试及调试目标。 |
+| [README.md](README.md) | 项目入口，包含启动步骤、代码走读和本文件索引。 |
+
+### VS Code 工作区
+
+| 文件 | 职责与阅读提示 |
+|---|---|
+| [.vscode/extensions.json](.vscode/extensions.json) | 列出团队工作区推荐安装的 VS Code 扩展。 |
+| [.vscode/launch.json](.vscode/launch.json) | 定义 VS Code 调试会话，供调试器连接目标。 |
+| [.vscode/settings.json](.vscode/settings.json) | 保存工作区级编辑器配置，远程打开项目时生效。 |
+| [.vscode/tasks.json](.vscode/tasks.json) | 把构建或运行命令注册成 VS Code 任务。 |
+
+### 内核实现、平台和驱动
+
+| 文件 | 职责与阅读提示 |
+|---|---|
+| [kernel/arch/riscv/context_switch.S](kernel/arch/riscv/context_switch.S) | 实现底层上下文切换，供核对寄存器保存布局。 |
+| [kernel/arch/riscv/kernel.ld](kernel/arch/riscv/kernel.ld) | 内核链接脚本，规定入口和各段在内存中的排列。 |
+| [kernel/arch/riscv/mtimer.S](kernel/arch/riscv/mtimer.S) | 机器态定时器入口，支持产生调度所用的时钟事件。 |
+| [kernel/arch/riscv/trap.c](kernel/arch/riscv/trap.c) | 解释陷入原因，处理或分派中断和同步异常。 |
+| [kernel/arch/riscv/trap_entry.S](kernel/arch/riscv/trap_entry.S) | 异常入口的汇编代码，在进入 C 处理函数前保存寄存器并在返回时恢复。 |
+| [kernel/arch/riscv/user_entry.S](kernel/arch/riscv/user_entry.S) | 执行进入用户态及用户上下文保存、恢复所需的汇编操作。 |
+| [kernel/boot/entry.S](kernel/boot/entry.S) | CPU 进入内核的汇编入口，准备启动所需环境并移交 C 代码。 |
+| [kernel/boot/info.c](kernel/boot/info.c) | 定义启动信息对象，供早期启动与后续内核初始化共享。 |
+| [kernel/boot/start.c](kernel/boot/start.c) | 早期启动代码，设置进入主管态内核所需的机器状态。 |
+| [kernel/commands.c](kernel/commands.c) | 解析内核监视器命令，将 run、test、halt 等输入分派给对应子系统。 |
+| [kernel/console.c](kernel/console.c) | 内核控制台字符输入输出，连接上层监视器与底层串口。 |
+| [kernel/diskelf.c](kernel/diskelf.c) | 从程序归档寻找目标文件，检查 ELF 头并装载可执行段。 |
+| [kernel/drivers/block/virtio.c](kernel/drivers/block/virtio.c) | 驱动 VirtIO 块设备，向程序装载、换页和文件存储提供扇区访问。 |
+| [kernel/drivers/serial/uart16550.c](kernel/drivers/serial/uart16550.c) | 操作 16550 串口寄存器，供控制台发送和接收字符。 |
+| [kernel/lib/string.c](kernel/lib/string.c) | 实现独立内核环境中的内存复制、清零和字符串操作。 |
+| [kernel/main.c](kernel/main.c) | kernel_main 汇集各子系统初始化，启动后进入内核监视器。 |
+| [kernel/page.c](kernel/page.c) | 管理物理页的分配与回收，同时处理连续的 64 KiB 分配块。 |
+| [kernel/panic.c](kernel/panic.c) | 处理无法继续执行的内核错误，输出诊断信息。 |
+| [kernel/platform/qemu_virt/power.c](kernel/platform/qemu_virt/power.c) | 操作 QEMU virt 平台的电源设备，完成关机等平台操作。 |
+| [kernel/printk.c](kernel/printk.c) | 把格式化的内核消息送到控制台；启动日志和调试输出可从这里跟踪。 |
+| [kernel/process.c](kernel/process.c) | 保存进程状态，在就绪进程间轮转，处理用户系统调用、阻塞与退出。 |
+| [kernel/ramfs.c](kernel/ramfs.c) | 提供文件查找、读写和持久化；用户按文件名访问的数据经过这里。 |
+| [kernel/selftest.c](kernel/selftest.c) | 执行内核自检；修改分配器或用户态支持后可用监视器 test 驱动检查。 |
+| [kernel/spinlock.c](kernel/spinlock.c) | 实现自旋锁，为内核共享状态提供互斥访问。 |
+| [kernel/stubs.c](kernel/stubs.c) | 保留早期骨架的占位实现。阅读当前进程调度从 process.c 的 run_tasks 开始。 |
+| [kernel/vm.c](kernel/vm.c) | 建立 Sv39 地址映射与访问权限，装配用户地址空间，并处理可换页数据。 |
+
+### 内核头文件
+
+| 文件 | 职责与阅读提示 |
+|---|---|
+| [kernel/include/arch/riscv/context.h](kernel/include/arch/riscv/context.h) | 定义切换时保存的 CPU 上下文，与上下文切换汇编配套。 |
+| [kernel/include/arch/riscv/csr.h](kernel/include/arch/riscv/csr.h) | 封装 RISC-V 控制状态寄存器的访问及相关位定义。 |
+| [kernel/include/arch/riscv/trap.h](kernel/include/arch/riscv/trap.h) | 定义异常现场和处理接口，配合 trap.c 与 trap_entry.S 阅读。 |
+| [kernel/include/arch/riscv/trap_offsets.h](kernel/include/arch/riscv/trap_offsets.h) | 约定异常现场各寄存器的偏移，使汇编与 C 使用一致的布局。 |
+| [kernel/include/boot/info.h](kernel/include/boot/info.h) | 定义启动信息结构，与 boot/info.c 中的实例配套。 |
+| [kernel/include/drivers/uart.h](kernel/include/drivers/uart.h) | 声明串口驱动接口，供控制台调用。 |
+| [kernel/include/kernel/compiler.h](kernel/include/kernel/compiler.h) | 封装编译器相关宏，供底层代码表达编译属性。 |
+| [kernel/include/kernel/config.h](kernel/include/kernel/config.h) | 集中定义内核构建和运行配置常量。 |
+| [kernel/include/kernel/console.h](kernel/include/kernel/console.h) | 声明控制台字符输入输出接口。 |
+| [kernel/include/kernel/error.h](kernel/include/kernel/error.h) | 定义跨模块使用的内核错误码。 |
+| [kernel/include/kernel/main.h](kernel/include/kernel/main.h) | 声明内核主入口，连接早期引导与内核初始化。 |
+| [kernel/include/kernel/monitor.h](kernel/include/kernel/monitor.h) | 声明内核监视器接口，供启动代码进入交互循环。 |
+| [kernel/include/kernel/panic.h](kernel/include/kernel/panic.h) | 声明致命错误处理和断言接口。 |
+| [kernel/include/kernel/printk.h](kernel/include/kernel/printk.h) | 声明格式化内核输出接口。 |
+| [kernel/include/kernel/process.h](kernel/include/kernel/process.h) | 声明进程管理和运行相关接口，连接调度、装载和陷入路径。 |
+| [kernel/include/kernel/selftest.h](kernel/include/kernel/selftest.h) | 声明内核自测入口，供监视器调用。 |
+| [kernel/include/kernel/spinlock.h](kernel/include/kernel/spinlock.h) | 声明自旋锁类型及加锁解锁接口。 |
+| [kernel/include/kernel/stubs.h](kernel/include/kernel/stubs.h) | 汇集骨架接口和系统调用编号，查用户 ecall 的编号可从这里开始。 |
+| [kernel/include/kernel/types.h](kernel/include/kernel/types.h) | 定义内核共用的基础数据类型。 |
+| [kernel/include/lib/string.h](kernel/include/lib/string.h) | 声明内核可用的字符串及内存操作。 |
+| [kernel/include/mm/page.h](kernel/include/mm/page.h) | 声明物理页和连续块分配接口，调用者由此申请或释放内存。 |
+| [kernel/include/mm/vm.h](kernel/include/mm/vm.h) | 声明虚拟内存和地址空间接口，供内核其他模块使用。 |
+| [kernel/include/platform/power.h](kernel/include/platform/power.h) | 声明平台电源控制接口，供监视器关机等路径使用。 |
+| [kernel/include/platform/qemu_virt.h](kernel/include/platform/qemu_virt.h) | 描述模拟机硬件布局和设备地址，供平台代码和驱动寻址。 |
+
+### 用户程序
+
+| 文件 | 职责与阅读提示 |
+|---|---|
+| [user/counter.S](user/counter.S) | 读写持久化计数，供回归测试判断第二次启动是否读回第一次的数据。 |
+| [user/diskhello.S](user/diskhello.S) | 单独链接的磁盘示例，用于跟踪按文件名装入 ELF 的完整过程。 |
+| [user/hello.S](user/hello.S) | 随内核编入的用户示例和测试任务，用来观察 ecall、调度及退出。 |
+| [user/memory.c](user/memory.c) | 并发内存测试，让子进程跨多个页写入并校验各自的数据，覆盖换出和换回。 |
+| [user/memory.ld](user/memory.ld) | 内存测试程序专用链接布局，用于构造其代码段和可写数据区域。 |
+| [user/shell.S](user/shell.S) | 用户态交互程序，读取串口输入并通过系统调用执行命令或启动子进程。 |
+| [user/user.ld](user/user.ld) | 普通用户 ELF 的链接脚本，指定入口和用户虚拟地址布局。 |
+
+### 测试与环境检查
+
+| 文件 | 职责与阅读提示 |
+|---|---|
+| [tests/check-env.sh](tests/check-env.sh) | 检查开发环境中构建和运行需要的工具。 |
+| [tests/smoke.py](tests/smoke.py) | 从 Ubuntu 驱动 QEMU 串口，发送命令、匹配预期输出并验证第二次启动的数据。 |
+
+## 来源与 AI 辅助记录
+
+### 初始骨架
+
+本工程的初始骨架由 Codex 按用户要求生成，提供独立目录、启动代码、基础驱动、物理页管理、异常处理、模块接口、构建配置、测试和说明文档。
+
+没有将课程仓库或 xv6 的源代码复制进本工程。用户提供的课程仓库用于了解既有开发环境与课程路线；实际硬件接口依据 RISC-V / QEMU 约定编写。
+
+AI 生成内容应由参赛者阅读、验证并持续维护。本文件只记录初始辅助来源，不代表组委会已认可使用范围。
+
+### 技术资料
+
+- QEMU RISC-V virt 平台说明：<https://www.qemu.org/docs/master/system/riscv/virt.html>
+- RISC-V 官方规范入口：<https://riscv.org/specifications/>
+- VS Code Remote-SSH：<https://code.visualstudio.com/docs/remote/ssh>
+- VS Code C/C++ 调试配置：<https://code.visualstudio.com/docs/cpp/launch-json-reference>
+- 用户提供的课程实验说明：<https://gitee.com/liu-yan-0221/ecnu-oslab-2026-task>
+
+### 后续由你补充
+
+| 日期 | 模块 | 参考/AI 工具 | 辅助内容 | 本人修改和验证 |
+|---|---|---|---|---|
+| 初始导入 | 骨架工程 | Codex | 项目结构、可启动基础实现和教程 | 在自己的 Ubuntu 执行 make test，并逐模块理解 |
+
+如引入其他项目代码，请单独记录许可、原作者、具体文件和修改范围。工程最终许可证由项目所有者结合实际引入材料选择；这里没有替你指定整个比赛作品的许可证。

@@ -16,7 +16,7 @@
     "**/build": true
   },
   "C_Cpp.default.includePath": [
-    "${workspaceFolder}/include"
+    "${workspaceFolder}/kernel/include"
   ],
   "C_Cpp.default.cStandard": "gnu11",
   "C_Cpp.default.defines": [
