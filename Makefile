@@ -29,7 +29,7 @@ QEMU_ARGS := -machine virt -m 128M -smp 1 -bios none -kernel $(BUILD)/kernel.elf
 -display none -serial stdio -monitor none -no-reboot
 
 .PHONY: all check-tools run test debug gdb clean disasm help
-all: $(BUILD)/kernel.elf
+all: $(BUILD)/kernel.elf $(BUILD)/boot.tar
 	@printf "内核已就绪：%s\n" "$<"
 
 check-tools:
@@ -47,6 +47,15 @@ $(BUILD)/%.o: %.S | check-tools
 $(BUILD)/kernel.elf: $(OBJECTS) arch/riscv/kernel.ld Makefile
 	@printf "  LD  %s\n" "$@"
 	$(if $(filter 1,$(V)),,@)$(KCC) $(LINKFLAGS) $(OBJECTS) -o $@
+
+$(BUILD)/diskhello.elf: apps/diskhello.S apps/user.ld
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) -nostdlib -static -no-pie -Wl,--build-id=none,-T,apps/user.ld -o $@ $<
+
+$(BUILD)/boot.tar: $(BUILD)/diskhello.elf
+	tar --format=ustar -cf $@ -C $(BUILD) diskhello.elf
+
+QEMU_ARGS += -global virtio-mmio.force-legacy=false -drive if=none,format=raw,readonly=on,id=bootvol,file=$(BUILD)/boot.tar -device virtio-blk-device,drive=bootvol
 
 run: all
 	$(QEMU) $(QEMU_ARGS)

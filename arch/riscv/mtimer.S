@@ -1,0 +1,43 @@
+/* QEMU virt, hart 0. Forward MTIP to delegated supervisor software IRQ. */
+.section .text
+.balign 4
+.globl mtimer_init
+mtimer_init:
+    la t0, timer_scratch
+    csrw mscratch, t0
+    la t0, machine_timer_vector
+    csrw mtvec, t0
+    li t0, 0x0200bff8
+    ld t1, 0(t0)
+    li t2, 100000 /* 10 ms at the virt machine timebase of 10 MHz */
+    add t1, t1, t2
+    li t0, 0x02004000
+    sd t1, 0(t0)
+    li t0, 128
+    csrs mie, t0
+    ret
+.balign 4
+machine_timer_vector:
+    csrrw t0, mscratch, t0
+    sd t1, 0(t0)
+    sd t2, 8(t0)
+    csrr t1, mcause
+    li t2, 0x8000000000000007
+    bne t1, t2, .Lfatal
+    li t1, 0x0200bff8
+    ld t2, 0(t1)
+    li t1, 100000
+    add t2, t2, t1
+    li t1, 0x02004000
+    sd t2, 0(t1)
+    csrsi mip, 2
+    ld t2, 8(t0)
+    ld t1, 0(t0)
+    csrrw t0, mscratch, t0
+    mret
+.Lfatal:
+    wfi
+    j .Lfatal
+.section .bss
+.balign 16
+timer_scratch: .space 16

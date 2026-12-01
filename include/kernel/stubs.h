@@ -25,7 +25,7 @@ int process_init(void);
 int scheduler_init(void);
 
 /* 项目自己的编号；当前未接入用户态 trap。 */
-enum syscall_number { SYS_WRITE = 1, SYS_EXIT = 2, SYS_YIELD = 3 };
+enum syscall_number { SYS_WRITE = 1, SYS_EXIT = 2, SYS_YIELD = 3, SYS_OPEN, SYS_READ, SYS_CLOSE, SYS_GETPID };
 i64 syscall_dispatch(u64 number, const u64 args[6]);
 
 /* TODO：virtio-blk 驱动，sector 单位为 512 字节。 */
@@ -34,6 +34,12 @@ int block_write(u64 sector, const void *buffer);
 
 /* TODO：inode、目录、路径查找、文件描述符及磁盘文件系统。 */
 struct vnode;
+struct file_handle {
+    struct vnode *node;
+    usize offset;
+};
+i64 file_read(struct file_handle *file, void *dst, usize len);
+i64 file_write(struct file_handle *file, const void *src, usize len);
 int vfs_init(void);
 int vfs_open(const char *path, struct vnode **result);
 

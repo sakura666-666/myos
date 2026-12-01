@@ -56,11 +56,13 @@ void vm_init(void) {
         if (p >= (uptr)__rw_start) perms |= PTE_W;
         map_page(p, p, perms);
     }
+    for (uptr port = 0x10001000; port <= 0x10008000; port += PAGE_SIZE)
+        map_page(port, port, PTE_R | PTE_W);
     map_page(PLATFORM_UART_BASE, PLATFORM_UART_BASE, PTE_R | PTE_W);
     map_page(PLATFORM_TEST_BASE, PLATFORM_TEST_BASE, PTE_R | PTE_W);
 
     /* 临时别名验证硬件确实翻译了虚拟地址，复用 UART 所在的末级页表，验证后撤销映射。 */
-    const uptr alias = PLATFORM_UART_BASE + PAGE_SIZE;
+    const uptr alias = PLATFORM_UART_BASE + 9 * PAGE_SIZE;
     volatile u64 *probe = page_alloc();
     KASSERT(probe);
     u64 *leaf = map_page(alias, (uptr)probe, PTE_R | PTE_W);
@@ -124,29 +126,198 @@ static i64 run_image(const u8 *text, const u8 *stack, bool check_ro) {
     }
 }
 
-void user_selftest(void) {
-    usize before = page_free_count();
-    usize slot = USER_TEXT >> 30;
-    KASSERT(root[slot] == 0);
-    u8 *text = page_alloc();
-    u8 *stack = page_alloc();
-    KASSERT(text && stack);
+extern const char user_worker[];
+struct user_task {
+    struct user_context ctx;
+    u8 *stack;
+    struct file_handle files[4];
+    unsigned pid;
+    enum process_state state;
+    i64 status;
+};
+
+static i64 task_io(struct user_task *task, const u8 *text) {
+    struct trap_frame *f = &task->ctx.regs;
+    u64 call = f->x[17];
+    if (call == SYS_GETPID) return task->pid;
+    if (call == SYS_WRITE && f->x[10] == 1) return user_write(f, text, task->stack);
+    if (call == SYS_OPEN) {
+        uptr addr = f->x[10];
+        uptr base = addr & ~(PAGE_SIZE - 1UL);
+        if (base != USER_TEXT && base != USER_STACK) return -K_EINVAL;
+        const u8 *page = base == USER_TEXT ? text : task->stack;
+        usize off = addr - base;
+        char path[32];
+        for (usize i = 0; i < sizeof(path) && off + i < PAGE_SIZE; ++i) {
+            path[i] = page[off+i];
+            if (path[i]) continue;
+            for (unsigned k = 0; k < 4; ++k) {
+                if (task->files[k].node) continue;
+                int rc = vfs_open(path, &task->files[k].node);
+                task->files[k].offset = 0;
+                return rc ? rc : (int)k + 3;
+            }
+            return -K_ENOSPC;
+        }
+        return -K_EINVAL;
+    }
+    if (call != SYS_CLOSE && call != SYS_READ && call != SYS_WRITE) return -K_ENOSYS;
+    u64 fd = f->x[10];
+    if (fd < 3 || fd >= 7 || !task->files[fd-3].node) return -K_EBADF;
+    struct file_handle *file = &task->files[fd-3];
+    if (call == SYS_CLOSE) {
+        *file = (struct file_handle){0};
+        return 0;
+    }
+    uptr addr = f->x[11];
+    uptr base = addr & ~(PAGE_SIZE - 1UL);
+    usize off = addr - base, len = f->x[12];
+    if (len > PAGE_SIZE - off) return -K_EINVAL;
+    if (base == USER_TEXT && call == SYS_WRITE) return file_write(file, text + off, len);
+    if (base != USER_STACK) return -K_EINVAL;
+    if (call == SYS_READ) return file_read(file, task->stack + off, len);
+    return file_write(file, task->stack + off, len);
+}
+
+/* One immutable image, one private writable stack mapping per runnable task. */
+static unsigned run_tasks(struct user_task *tasks, usize count, u64 *stack_leaf,
+                          const u8 *text) {
+    usize live = count;
+    unsigned preemptions = 0;
+    __asm__ volatile("csrci sip, 2; csrsi sie, 2" ::: "memory");
+    while (live) {
+        for (usize i = 0; i < count; ++i) {
+            struct user_task *task = &tasks[i];
+            if (task->state != PROC_READY) continue;
+            task->state = PROC_RUNNING;
+            *stack_leaf = (((uptr)task->stack >> 12) << 10) |
+                PTE_V | PTE_U | PTE_R | PTE_W | PTE_A | PTE_D;
+            __asm__ volatile("sfence.vma" ::: "memory");
+            struct trap_frame *f = &task->ctx.regs;
+            while (task->state == PROC_RUNNING) {
+                user_step(&task->ctx);
+                if (f->scause == ((1UL << 63) | 1)) {
+                    __asm__ volatile("csrci sip, 2" ::: "memory");
+                    ++preemptions;
+                    task->state = PROC_READY;
+                    continue;
+                }
+                if (f->scause == 8) {
+                    f->sepc += 4;
+                    if (f->x[17] == SYS_YIELD) {
+                        f->x[10] = 0;
+                        task->state = PROC_READY;
+                        continue;
+                    }
+                    if (f->x[17] != SYS_EXIT) {
+                        f->x[10] = task_io(task, text);
+                        continue;
+                    }
+                    task->status = (i64)f->x[10];
+                } else {
+                    task->status = -K_EINVAL;
+                }
+                task->state = PROC_ZOMBIE;
+                *stack_leaf = 0;
+                __asm__ volatile("sfence.vma" ::: "memory");
+                page_free(task->stack);
+                task->stack = NULL;
+                --live;
+            }
+        }
+    }
+    __asm__ volatile("csrci sie, 2; csrci sip, 2" ::: "memory");
+    return preemptions;
+}
+
+struct image_pages {
+    u8 *text, *stack;
+    u64 *stack_leaf;
+};
+
+static void map_user_image(struct image_pages *pages) {
+    KASSERT(root[USER_TEXT >> 30] == 0);
+    u8 *text = pages->text;
+    u8 *stack = pages->stack;
+    map_page(USER_TEXT, (uptr)text, PTE_U | PTE_R | PTE_X);
+    pages->stack_leaf = map_page(USER_STACK, (uptr)stack, PTE_U | PTE_R | PTE_W);
+    __asm__ volatile("sfence.vma; fence.i" ::: "memory");
+}
+
+static void load_embedded_image(struct image_pages *pages) {
+    pages->text = page_alloc();
+    pages->stack = page_alloc();
+    KASSERT(pages->text && pages->stack);
     usize size = (uptr)user_image_end - (uptr)user_image;
     KASSERT(size <= PAGE_SIZE);
-    memcpy(text, user_image, size);
-    map_page(USER_TEXT, (uptr)text, PTE_U | PTE_R | PTE_X);
-    map_page(USER_STACK, (uptr)stack, PTE_U | PTE_R | PTE_W);
-    __asm__ volatile("sfence.vma; fence.i" ::: "memory");
-    KASSERT(run_image(text, stack, true) == 0);
-    KASSERT(run_image(text, stack, false) == 0);
+    memcpy(pages->text, user_image, size);
+    map_user_image(pages);
+}
+
+static void unload_embedded_image(struct image_pages *pages) {
+    usize slot = USER_TEXT >> 30;
     u64 *middle = (u64 *)((root[slot] >> 10) << 12);
     void *bottom = (void *)((middle[0] >> 10) << 12);
     root[slot] = 0;
     __asm__ volatile("sfence.vma" ::: "memory");
     page_free(bottom);
     page_free(middle);
-    page_free(stack);
-    page_free(text);
+    if (pages->stack) page_free(pages->stack);
+    page_free(pages->text);
+}
+
+static i64 run_loaded_image(struct image_pages pages, uptr entry) {
+    struct user_task task = {.state = PROC_READY, .pid = 1, .stack = pages.stack};
+    task.ctx.regs.x[2] = USER_STACK + PAGE_SIZE;
+    task.ctx.regs.sepc = entry;
+    run_tasks(&task, 1, pages.stack_leaf, pages.text);
+    pages.stack = NULL; /* Reaped at task exit. */
+    unload_embedded_image(&pages);
+    return task.status;
+}
+
+i64 user_run_hello(void) {
+    struct image_pages pages;
+    load_embedded_image(&pages);
+    return run_loaded_image(pages, USER_TEXT);
+}
+
+i64 user_run_disk(const char *name) {
+    struct image_pages pages = { .text = page_alloc() };
+    if (!pages.text) return -K_ENOMEM;
+    uptr entry;
+    int rc = disk_load_elf(name, pages.text, USER_TEXT, &entry);
+    if (rc) { page_free(pages.text); return rc; }
+    pages.stack = page_alloc();
+    if (!pages.stack) { page_free(pages.text); return -K_ENOMEM; }
+    map_user_image(&pages);
+    return run_loaded_image(pages, entry);
+}
+
+void user_selftest(void) {
+    usize before = page_free_count();
+    struct image_pages pages;
+    load_embedded_image(&pages);
+    KASSERT(run_image(pages.text, pages.stack, true) == 0);
+    KASSERT(run_image(pages.text, pages.stack, false) == 0);
+    struct user_task workers[2] = {0};
+    for (unsigned i = 0; i < 2; ++i) {
+        struct user_task *task = &workers[i];
+        task->pid = i + 1;
+        task->state = PROC_READY;
+        task->stack = page_alloc();
+        KASSERT(task->stack);
+        task->ctx.regs.x[2] = USER_STACK + PAGE_SIZE;
+        task->ctx.regs.x[10] = task->pid;
+        task->ctx.regs.sepc = USER_TEXT + (uptr)user_worker - (uptr)user_image;
+    }
+    KASSERT(run_tasks(workers, 2, pages.stack_leaf, pages.text) > 0);
+    for (unsigned i = 0; i < 2; ++i) {
+        KASSERT(workers[i].state == PROC_ZOMBIE);
+        KASSERT(workers[i].status == (i64)workers[i].pid);
+    }
+    printk("[sched] PASS: timer, round robin, private stacks, yield, exit\n");
+    unload_embedded_image(&pages);
     KASSERT(page_free_count() == before);
     printk("[user] PASS: read-only fault, write, exit, page reclaim\n");
 }

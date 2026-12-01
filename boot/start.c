@@ -21,6 +21,8 @@ NORETURN void boot_start(u64 hart_id, uptr dtb_address) {
     status &= ~(MSTATUS_MPP_MASK | MSTATUS_MIE | MSTATUS_MPIE);
     status |= MSTATUS_MPP_S;
     csr_write(mstatus, status);
+    extern void mtimer_init(void);
+    mtimer_init();
     csr_write(mepc, (uptr)kernel_main);
     __asm__ volatile("mret" ::: "memory");
     __builtin_unreachable();

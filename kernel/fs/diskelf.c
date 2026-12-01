@@ -1,0 +1,91 @@
+#include <kernel/stubs.h>
+#include <kernel/error.h>
+#include <lib/string.h>
+#include <mm/page.h>
+#include <mm/vm.h>
+
+/* Read a regular file in the root of the USTAR boot volume. */
+struct disk_file { u64 sector, size; };
+static bool octal(const u8 *s, unsigned n, u64 *value) {
+    unsigned i = 0;
+    while (i < n && s[i] == ' ') ++i;
+    unsigned first = i;
+    *value = 0;
+    while (i < n && s[i] >= '0' && s[i] <= '7')
+        *value = *value * 8 + s[i++] - '0';
+    if (i == first) return false;
+    while (i < n && (!s[i] || s[i] == ' ')) ++i;
+    return i == n;
+}
+static int lookup(const char *name, struct disk_file *file) {
+    u8 h[512];
+    usize n = strlen(name);
+    if (!n || n >= 100) return -K_EINVAL;
+    for (u64 sector = 0; ; ) {
+        int rc = block_read(sector, h);
+        if (rc) return rc;
+        if (!h[0]) return -K_ENOENT;
+        u64 size, expected, sum = 0;
+        if (memcmp(h + 257, "ustar", 5) || !octal(h + 124, 12, &size) ||
+            !octal(h + 148, 8, &expected)) return -K_EINVAL;
+        for (usize i = 0; i < 512; ++i) sum += i >= 148 && i < 156 ? 32 : h[i];
+        if (sum != expected) return -K_EINVAL;
+        if (!h[345] && (!h[156] || h[156] == '0') && !h[n] && !memcmp(h, name, n)) {
+            *file = (struct disk_file){sector + 1, size};
+            return 0;
+        }
+        sector += 1 + (size + 511) / 512;
+    }
+}
+static int read_at(const struct disk_file *f, u64 off, void *dst, usize len) {
+    if (off > f->size || len > f->size - off) return -K_EINVAL;
+    u8 buf[512];
+    while (len) {
+        int rc = block_read(f->sector + off / 512, buf);
+        if (rc) return rc;
+        usize n = 512 - off % 512;
+        if (n > len) n = len;
+        memcpy(dst, buf + off % 512, n);
+        dst = (u8 *)dst + n;
+        off += n;
+        len -= n;
+    }
+    return 0;
+}
+struct elf_header {
+    u8 ident[16]; u16 type, machine; u32 version;
+    u64 entry, phoff, shoff; u32 flags;
+    u16 ehsize, phsize, phnum, shsize, shnum, shstr;
+};
+struct program_header { u32 type, flags; u64 offset, va, pa, filesz, memsz, align; };
+_Static_assert(sizeof(struct elf_header) == 64 && sizeof(struct program_header) == 56, "ELF64 ABI");
+int disk_load_elf(const char *name, u8 *page, uptr base, uptr *entry) {
+    struct disk_file f;
+    int rc = lookup(name, &f);
+    if (rc) return rc;
+    struct elf_header e;
+    rc = read_at(&f, 0, &e, sizeof(e));
+    if (rc) return rc;
+    if (memcmp(e.ident, "\177ELF\002\001\001", 7) || e.type != 2 || e.machine != 243 ||
+        e.version != 1 || e.ehsize != sizeof(e) || e.phsize != sizeof(struct program_header) ||
+        !e.phnum || e.phnum > 32 || e.phoff > f.size || e.phnum * e.phsize > f.size - e.phoff)
+        return -K_EINVAL;
+    bool loaded = false;
+    for (unsigned i = 0; i < e.phnum; ++i) {
+        struct program_header p;
+        rc = read_at(&f, e.phoff + i * e.phsize, &p, sizeof(p));
+        if (rc) return rc;
+        if (p.type == 2 || p.type == 3) return -K_EINVAL;
+        if (p.type != 1) continue;
+        if (loaded || p.flags != 5 || p.va != base || p.filesz > p.memsz || p.memsz > PAGE_SIZE ||
+            e.entry < base || e.entry - base >= p.filesz || (e.entry & 1) ||
+            (p.align > 1 && ((p.align & (p.align-1)) || ((p.va-p.offset) & (p.align-1))))) return -K_EINVAL;
+        memset(page, 0, PAGE_SIZE);
+        rc = read_at(&f, p.offset, page, p.filesz);
+        if (rc) return rc;
+        loaded = true;
+    }
+    if (!loaded) return -K_EINVAL;
+    *entry = e.entry;
+    return 0;
+}

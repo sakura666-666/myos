@@ -65,3 +65,13 @@ make run
 - [来源和 AI 辅助记录](docs/05-来源与AI辅助.md)
 
 EastOS 是临时项目名，可以在 `include/kernel/config.h` 中改显示名称。
+
+## 当前可运行的单核功能
+
+在 Ubuntu 项目根目录执行 `make test` 可启动 QEMU 完成回归。用 `make run` 进入监视器，输入 `run hello` 运行内置用户程序并查看退出码，`test` 重跑自测，`halt` 关机。
+
+QEMU virt 的机器定时器每 10 ms 转发一次中断。用户任务按轮转顺序运行，共享只读代码，各自保留寄存器、栈页和四个普通文件描述符。单层 RAM 文件系统按名称线性查找，最多 16 个文件，每个 1024 字节，关机后清空。自测覆盖时钟抢占、主动让出、退出回收以及用户态文件写入、关闭、重开和读取。
+
+## 从磁盘运行 ELF
+
+执行 make run 后，在 eastos> 输入 run diskhello.elf。程序从只读 VirtIO 磁盘上的 USTAR 根目录加载，输出 hello from ELF，退出码为 7。make 独立编译 apps/diskhello.S，生成 build/diskhello.elf 并打包到 build/boot.tar。当前加载器接受静态 RV64 ELF64 的一个只读可执行段，段起始地址为 0x40000000，大小最多 4096 字节，用户栈由内核单独分配。运行时创建的文件仍保存在 RAM。make test 同时检查正常退出、文件缺失和截断的 ELF。

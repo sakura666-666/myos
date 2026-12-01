@@ -1,5 +1,8 @@
 """真实启动 QEMU，验证启动、内存自检、命令输入、异常恢复及正常关机。"""
 import argparse
+import tarfile
+import tempfile
+from io import BytesIO
 import os
 import queue
 import subprocess
@@ -17,6 +20,18 @@ def main():
     command = [args.qemu, '-machine', 'virt', '-m', '128M', '-smp', '1',
                '-bios', 'none', '-kernel', str(Path(args.kernel).resolve()),
                '-display', 'none', '-serial', 'stdio', '-monitor', 'none', '-no-reboot']
+    disk = Path(args.kernel).resolve().with_name('boot.tar')
+    # Keep the normal boot image intact. Add one truncated ELF to a test copy.
+    temp_disk = tempfile.TemporaryDirectory()
+    test_image = Path(temp_disk.name) / 'boot.tar'
+    test_image.write_bytes(disk.read_bytes())
+    with tarfile.open(test_image, 'a', format=tarfile.USTAR_FORMAT) as volume:
+        bad = tarfile.TarInfo('short.elf')
+        bad.size = 4
+        volume.addfile(bad, BytesIO(bytes.fromhex('7f454c46')))
+    command += ['-global', 'virtio-mmio.force-legacy=false', '-drive',
+                f'if=none,format=raw,readonly=on,id=bootvol,file={test_image}',
+                '-device', 'virtio-blk-device,drive=bootvol']
     proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, bufsize=0)
     stream = queue.Queue()
@@ -59,15 +74,31 @@ def main():
     try:
         expect('[vm] Sv39 alias test passed')
         expect('hello EastOS')
+        expect('[sched] PASS: timer, round robin, private stacks, yield, exit')
         expect('[user] PASS: read-only fault, write, exit, page reclaim')
         expect('[test] PASS: 64 KiB blocks, packing, reuse')
         expect('[test] PASS: pages, zero-fill, reuse, memory/string helpers')
         expect('eastos> ')
+        send('run short.elf')
+        expect('[run] result=-22')
+        expect('eastos> ')
+        send('run missing.elf')
+        expect('[run] result=-2')
+        expect('eastos> ')
+        send('run diskhello.elf')
+        expect('hello from ELF')
+        expect('[run] result=7')
+        expect('eastos> ')
+        send('run hello')
+        expect('hello EastOS')
+        expect('[run] exit=0')
+        expect('eastos> ')
         send('info')
-        expect('paging=Sv39; user=embedded; syscalls=write,exit; timer/scheduler/filesystem=TODO')
+        expect('paging=Sv39; user=embedded; syscalls=write,exit,yield,open,read,close,getpid; scheduler=round-robin; filesystem=ramfs')
         expect('eastos> ')
         send('test')
         expect('hello EastOS')
+        expect('[sched] PASS: timer, round robin, private stacks, yield, exit')
         expect('[user] PASS: read-only fault, write, exit, page reclaim')
         expect('[test] PASS: 64 KiB blocks, packing, reuse')
         expect('[test] PASS: pages, zero-fill, reuse, memory/string helpers')
@@ -96,5 +127,6 @@ def main():
         thread.join(timeout=2)
         proc.stdin.close()
         proc.stdout.close()
+        temp_disk.cleanup()
 if __name__ == '__main__':
     main()

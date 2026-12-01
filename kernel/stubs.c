@@ -19,25 +19,3 @@ i64 syscall_dispatch(u64 number, const u64 args[6]) {
     UNUSED(args);
     return -K_ENOSYS;
 }
-
-int block_read(u64 sector, void *buffer) {
-    UNUSED(sector);
-    UNUSED(buffer);
-    return -K_ENOSYS;
-}
-
-int block_write(u64 sector, const void *buffer) {
-    UNUSED(sector);
-    UNUSED(buffer);
-    return -K_ENOSYS;
-}
-
-int vfs_init(void) {
-    return -K_ENOSYS;
-}
-
-int vfs_open(const char *path, struct vnode **result) {
-    UNUSED(path);
-    if (result) *result = NULL;
-    return -K_ENOSYS;
-}
