@@ -1,3 +1,9 @@
+#include <arch/riscv/trap.h>
+#include <kernel/console.h>
+#include <kernel/stubs.h>
+#include <kernel/error.h>
+#include <kernel/printk.h>
+#include <lib/string.h>
 #include <mm/vm.h>
 #include <mm/page.h>
 #include <kernel/panic.h>
@@ -66,4 +72,81 @@ void vm_init(void) {
     *leaf = 0;
     __asm__ volatile("sfence.vma" ::: "memory");
     page_free((void *)probe);
+}
+
+/* The embedded program owns one otherwise empty 1 GiB root slot. */
+#define USER_TEXT 0x40000000UL
+#define USER_STACK (USER_TEXT + 2 * PAGE_SIZE)
+#define PTE_U 16UL
+
+extern const char user_image[], user_image_end[], user_ro_test[];
+struct user_context {
+    struct trap_frame regs;
+    uptr kernel_sp;
+};
+_Static_assert(__builtin_offsetof(struct user_context, kernel_sp) == TF_SIZE, "kernel stack offset");
+extern void user_step(struct user_context *ctx);
+
+static i64 user_write(const struct trap_frame *f, const u8 *text, const u8 *stack) {
+    uptr addr = f->x[11];
+    usize len = f->x[12];
+    if (f->x[10] != 1) return -K_EINVAL;
+    uptr base = addr & ~(PAGE_SIZE - 1);
+    const u8 *page = base == USER_TEXT ? text : stack;
+    if (base != USER_TEXT && base != USER_STACK) return -K_EINVAL;
+    usize offset = addr - base;
+    if (len > PAGE_SIZE - offset) return -K_EINVAL;
+    for (usize i = 0; i < len; ++i) console_putc(page[offset + i]);
+    return (i64)len;
+}
+
+static i64 run_image(const u8 *text, const u8 *stack, bool check_ro) {
+    struct user_context ctx = {0};
+    ctx.regs.x[2] = USER_STACK + PAGE_SIZE;
+    ctx.regs.sepc = USER_TEXT;
+    if (check_ro) {
+        ctx.regs.sepc += (uptr)user_ro_test - (uptr)user_image;
+        ctx.regs.x[10] = USER_TEXT;
+    }
+    for (;;) {
+        user_step(&ctx);
+        struct trap_frame *f = &ctx.regs;
+        KASSERT(!(f->sstatus & (1UL << 8)));
+        if (check_ro) {
+            KASSERT(f->scause == 15 && f->stval == USER_TEXT);
+            KASSERT(f->sepc == USER_TEXT + (uptr)user_ro_test - (uptr)user_image);
+            return 0;
+        }
+        if (f->scause != 8) return -K_EINVAL;
+        f->sepc += 4;
+        if (f->x[17] == SYS_EXIT) return (i64)f->x[10];
+        f->x[10] = f->x[17] == SYS_WRITE ? user_write(f, text, stack) : -K_ENOSYS;
+    }
+}
+
+void user_selftest(void) {
+    usize before = page_free_count();
+    usize slot = USER_TEXT >> 30;
+    KASSERT(root[slot] == 0);
+    u8 *text = page_alloc();
+    u8 *stack = page_alloc();
+    KASSERT(text && stack);
+    usize size = (uptr)user_image_end - (uptr)user_image;
+    KASSERT(size <= PAGE_SIZE);
+    memcpy(text, user_image, size);
+    map_page(USER_TEXT, (uptr)text, PTE_U | PTE_R | PTE_X);
+    map_page(USER_STACK, (uptr)stack, PTE_U | PTE_R | PTE_W);
+    __asm__ volatile("sfence.vma; fence.i" ::: "memory");
+    KASSERT(run_image(text, stack, true) == 0);
+    KASSERT(run_image(text, stack, false) == 0);
+    u64 *middle = (u64 *)((root[slot] >> 10) << 12);
+    void *bottom = (void *)((middle[0] >> 10) << 12);
+    root[slot] = 0;
+    __asm__ volatile("sfence.vma" ::: "memory");
+    page_free(bottom);
+    page_free(middle);
+    page_free(stack);
+    page_free(text);
+    KASSERT(page_free_count() == before);
+    printk("[user] PASS: read-only fault, write, exit, page reclaim\n");
 }

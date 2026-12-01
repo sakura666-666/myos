@@ -3,6 +3,7 @@
 #include <kernel/panic.h>
 #include <kernel/printk.h>
 #include <mm/page.h>
+#include <mm/vm.h>
 #include <lib/string.h>
 static void test_page_blocks(void) {
     usize before = page_free_count();
@@ -64,6 +65,7 @@ void selftest_run(void) {
     for (usize i = 0; i < PAGE_SIZE; ++i) KASSERT(again[i] == 0);
     page_free(again);
     test_page_blocks();
+    user_selftest();
     printk("[test] PASS: 64 KiB blocks, packing, reuse\n");
     char overlap[] = "abcde";
     memmove(overlap + 1, overlap, 4);

@@ -23,7 +23,7 @@ ASFLAGS := $(COMMON_FLAGS)
 LINKFLAGS := $(ARCH_FLAGS) -nostdlib -static -no-pie -Wl,--build-id=none \
 -Wl,--no-relax -Wl,-e,_entry -Wl,-T,arch/riscv/kernel.ld -Wl,-Map,$(BUILD)/kernel.map
 SOURCES_C := $(shell find boot arch kernel drivers platform lib -name '*.c' | sort)
-SOURCES_S := $(shell find boot arch -name '*.S' | sort)
+SOURCES_S := $(shell find boot arch user -name '*.S' | sort)
 OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(SOURCES_C)) $(patsubst %.S,$(BUILD)/%.o,$(SOURCES_S))
 QEMU_ARGS := -machine virt -m 128M -smp 1 -bios none -kernel $(BUILD)/kernel.elf \
 -display none -serial stdio -monitor none -no-reboot
