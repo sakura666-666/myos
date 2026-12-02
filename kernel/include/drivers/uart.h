@@ -1,3 +1,5 @@
+/* 声明串口驱动接口，供控制台调用。 */
+
 #ifndef EASTOS_UART_H
 #define EASTOS_UART_H
 void uart_init(void);

@@ -1,3 +1,5 @@
+/* 解析内核监视器命令，将 run、test、halt 等输入分派给对应子系统。 */
+
 #include <console/monitor.h>
 #include <kernel/config.h>
 #include <console/console.h>
@@ -10,6 +12,7 @@
 #include <mm/vm.h>
 #include <platform/power.h>
 #include <lib/string.h>
+/* 把串口输入的一条完整命令分派给对应子系统。 */
 static void execute(const char *line) {
     if (!strcmp(line, "help"))
         printk("help info mem test trap run <hello|file.elf> halt\n");
@@ -31,6 +34,7 @@ static void execute(const char *line) {
     else if (!strcmp(line, "halt")) { printk("[power] shutdown\n"); platform_shutdown(); }
     else if (*line) printk("unknown command: %s (try help)\n", line);
 }
+/* 累积串口字符，到行尾才把命令交给解析器。 */
 NORETURN void monitor_run(void) {
     char line[MONITOR_LINE_MAX]; usize length = 0;
     bool drop_line = false, last_was_cr = false;

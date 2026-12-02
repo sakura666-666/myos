@@ -1,7 +1,10 @@
+/* 把格式化的内核消息送到控制台；启动日志和调试输出可从这里跟踪。 */
+
 #include <stdarg.h>
 #include <console/console.h>
 #include <console/printk.h>
 #include <kernel/types.h>
+/* 逐位取余得到倒序数字，再按阅读顺序输出到控制台。 */
 static void print_unsigned(u64 value, unsigned base) {
     char buf[32]; unsigned n = 0;
     do { buf[n++] = "0123456789abcdef"[value % base]; value /= base; } while (value);

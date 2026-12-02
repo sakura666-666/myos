@@ -1,3 +1,5 @@
+/* 从程序归档寻找目标文件，检查 ELF 头并装载可执行段。 */
+
 #include <compat/stubs.h>
 #include <kernel/error.h>
 #include <lib/string.h>
@@ -6,6 +8,7 @@
 
 /* Read a regular file in the root of the USTAR boot volume. */
 struct disk_file { u64 sector, size; };
+/* 归档头使用八进制文本表示长度，解码后才能定位下一个条目。 */
 static bool octal(const u8 *s, unsigned n, u64 *value) {
     unsigned i = 0;
     while (i < n && s[i] == ' ') ++i;
@@ -37,6 +40,7 @@ static int lookup(const char *name, struct disk_file *file) {
         sector += 1 + (size + 511) / 512;
     }
 }
+/* 把文件内字节偏移转换为磁盘扇区及扇区内偏移。 */
 static int read_at(const struct disk_file *f, u64 off, void *dst, usize len) {
     if (off > f->size || len > f->size - off) return -K_EINVAL;
     u8 buf[512];
@@ -59,6 +63,7 @@ struct elf_header {
 };
 struct program_header { u32 type, flags; u64 offset, va, pa, filesz, memsz, align; };
 _Static_assert(sizeof(struct elf_header) == 64 && sizeof(struct program_header) == 56, "ELF64 ABI");
+/* 先核对归档和 ELF 段边界，再按权限装载代码、初始化可写数据并给出入口。 */
 int disk_load_elf(const char *name, u8 *page, uptr base, uptr *entry, unsigned slot, usize *data_size) {
     struct disk_file f;
     int rc = lookup(name, &f);

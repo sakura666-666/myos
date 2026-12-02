@@ -1,3 +1,5 @@
+/* 声明物理页和连续块分配接口，调用者由此申请或释放内存。 */
+
 #ifndef EASTOS_PAGE_H
 #define EASTOS_PAGE_H
 #include <kernel/types.h>

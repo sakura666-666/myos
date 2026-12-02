@@ -1,3 +1,5 @@
+/* 建立 Sv39 地址映射与访问权限，装配用户地址空间，并处理可换页数据。 */
+
 #include <proc/process.h>
 #include <arch/riscv/trap.h>
 #include <console/console.h>
@@ -20,6 +22,7 @@ extern char __ro_start[], __rw_start[];
 static u64 *root;
 
 /* 仅在单 hart 启动阶段建表；所有页表均位于恒等映射的 RAM。 */
+/* 沿虚拟页号找到叶项，把物理页号和访问权限编码进页表。 */
 static u64 *map_page(uptr va, uptr pa, u64 permissions) {
     u64 *table = root;
     KASSERT((va % PAGE_SIZE) == 0 && (pa % PAGE_SIZE) == 0);
@@ -46,6 +49,7 @@ bool vm_enabled(void) {
     return (satp >> 60) == 8;
 }
 
+/* 先建立内核运行所需映射，再启用 Sv39；切换前后当前指令和栈都要可达。 */
 void vm_init(void) {
     root = page_alloc();
     KASSERT(root);
@@ -120,10 +124,18 @@ extern const char user_worker[];
 static u64 table_entry(const void *page) {
     return (((uptr)page >> 12) << 10) | PTE_V;
 }
+/* 统计范围是一次 run 及其派生的子进程。 */
+static struct paging_stats {
+    unsigned faults, page_ins, dirty_outs, swap_requests, table_switches;
+} stats;
+
+/* 各地址空间复用 ASID 0，写入新根后刷新旧翻译，再继续访问内存。 */
 void select_table(u64 *table) {
+    ++stats.table_switches;
     u64 satp = SATP_SV39 | ((uptr)table >> 12);
-    __asm__ volatile("sfence.vma; csrw satp,%0; sfence.vma" :: "r"(satp) : "memory");
+    __asm__ volatile("csrw satp,%0; sfence.vma" :: "r"(satp) : "memory");
 }
+/* 给任务安装自己的页表层级，并分别设置用户代码和栈的权限。 */
 bool prepare_task(struct user_task *t, const u8 *text) {
     t->table = page_alloc(); t->middle = page_alloc(); t->leaf = page_alloc();
     if (!t->table || !t->middle || !t->leaf) return false;
@@ -135,6 +147,13 @@ bool prepare_task(struct user_task *t, const u8 *text) {
     return true;
 }
 /* Three resident writable pages per process; RISC-V sets A/D on access. */
+/* 只在硬件报告读写缺页时计数；系统调用复制缓冲区也可能主动调页。 */
+bool handle_data_fault(struct user_task *t, uptr addr) {
+    ++stats.faults;
+    return data_page(t, addr) != NULL;
+}
+
+/* 先检查地址是否落在本进程数据段。命中直接返回物理页；缺页才进入 Clock 扫描。 */
 u8 *data_page(struct user_task *t,uptr addr) {
     if (addr<USER_DATA_BASE || addr-USER_DATA_BASE>=t->data_size) return NULL;
     unsigned page=(addr-USER_DATA_BASE)/PAGE_SIZE;
@@ -147,25 +166,33 @@ u8 *data_page(struct user_task *t,uptr addr) {
         if (frame) {
             unsigned old=t->resident[i].page;
             u64 *victim=&t->leaf[first+old];
+            /* A 位记录近期访问。第一次扫到时清位，再给它一次留在内存中的机会。 */
             if (*victim&PTE_A) { *victim &= ~PTE_A; continue; }
+            /* D 位表示页被写过。等整页写回成功，才能撤销映射并复用页框。 */
             if (*victim&PTE_D) {
-                for (unsigned j=0;j<8;++j)
-                    if (block_write(SWAP_SECTOR(t->slot,old)+j,frame+j*512)) return NULL;
+                ++stats.swap_requests;
+                if (swap_transfer_page(SWAP_SECTOR(t->slot,old), frame, true)) return NULL;
+                ++stats.dirty_outs;
             }
             *victim=0;
         } else {
             frame=page_alloc(); if (!frame) return NULL;
             t->resident[i].frame=frame;
         }
-        for (unsigned j=0;j<8;++j)
-            if (data_read(SWAP_SECTOR(t->slot,page)+j,frame+j*512)) {
-                page_free(frame); t->resident[i].frame=NULL; return NULL;
-            }
+        ++stats.swap_requests;
+        if (swap_transfer_page(SWAP_SECTOR(t->slot,page), frame, false)) {
+            page_free(frame);
+            t->resident[i].frame = NULL;
+            return NULL;
+        }
+        /* 整页读取成功后才发布新映射；失败时上面的路径归还页框。 */
+        ++stats.page_ins;
         t->resident[i].page=page;
         *pte=table_entry(frame)|PTE_R|PTE_W|PTE_U|PTE_A;
         return frame;
     }
 }
+/* 归还此任务持有的驻留页，避免后续复用任务槽时泄漏物理内存。 */
 void release_task(struct user_task *t) {
     for (unsigned i=0;i<3;++i) if (t->resident[i].frame) page_free(t->resident[i].frame);
     if (t->table) page_free(t->table);
@@ -212,6 +239,7 @@ static void unload_embedded_image(struct image_pages *pages) {
     page_free(pages->text);
 }
 
+/* 从装载器给出的入口和数据段长度构造首个任务，再交给调度器。 */
 static i64 run_loaded_image(struct image_pages pages, uptr entry, usize data_size) {
     struct user_task task = {.state = PROC_READY, .pid = 1, .stack = pages.stack, .data_size=data_size};
     task.ctx.regs.x[2] = USER_STACK + PAGE_SIZE;
@@ -228,7 +256,9 @@ i64 user_run_hello(void) {
     return run_loaded_image(pages, USER_TEXT,0);
 }
 
+/* 保存空闲页基线，装载 ELF 并启动任务，退出后核对回收数量。 */
 i64 user_run_disk(const char *name) {
+    stats = (struct paging_stats){0};
     usize before=page_free_count();
     struct image_pages pages = { .text = page_alloc() };
     if (!pages.text) return -K_ENOMEM;
@@ -241,6 +271,8 @@ i64 user_run_disk(const char *name) {
     map_user_image(&pages);
     i64 status=run_loaded_image(pages,entry,data_size);
     KASSERT(page_free_count()==before);
+    printk("[paging] faults=%u page_ins=%u dirty_outs=%u swap_requests=%u table_switches=%u\n",
+           stats.faults, stats.page_ins, stats.dirty_outs, stats.swap_requests, stats.table_switches);
     return status;
 }
 

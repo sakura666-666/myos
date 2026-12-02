@@ -5,6 +5,7 @@ import tempfile
 from io import BytesIO
 import os
 import queue
+import re
 import subprocess
 import threading
 import time
@@ -94,8 +95,15 @@ def main(data_disk, expected_counter):
         send('run counter.elf')
         expect(f'[run] result={expected_counter}')
         expect('eastos> ')
+        start = len(output)
         send('run memory.elf')
         expect('[run] result=37')
+        paging = re.search(rb'faults=(\d+) page_ins=(\d+) dirty_outs=(\d+) swap_requests=(\d+) table_switches=(\d+)', output[start:cursor])
+        if paging is None:
+            raise AssertionError('missing paging counters for memory.elf')
+        faults, reads, writes, requests, switches = map(int, paging.groups())
+        if min(faults, reads, writes, switches) == 0 or requests != reads + writes:
+            raise AssertionError(f'inconsistent paging counters: {paging.group()}')
         expect('eastos> ')
         send('run shell.elf')
         expect('sh> ')

@@ -1,3 +1,5 @@
+/* 驱动 VirtIO 块设备，向程序装载、换页和文件存储提供扇区访问。 */
+
 /* Modern virtio-mmio, split queue, single outstanding request on hart 0. */
 #include <compat/stubs.h>
 #include <kernel/error.h>
@@ -9,7 +11,7 @@ struct descriptor desc[8] __attribute__((aligned(16)));
 struct { u16 flags, index, ring[8]; } avail __attribute__((aligned(2)));
 volatile struct { u16 flags, index; struct { u32 id, len; } ring[8]; } used __attribute__((aligned(4)));
 struct { u32 type, reserved; u64 sector; } request;
-u8 data[512];
+u8 data[4096];
 volatile u8 status;
 volatile u32 *regs;
 bool readonly, failed;
@@ -24,6 +26,7 @@ static void queue_address(unsigned reg, uptr addr) {
     REG(reg) = (u32)addr;
     REG(reg + 4) = addr >> 32;
 }
+/* 协商设备特性并配置队列，之后才能提交块请求。 */
 static int attach(void) {
     for (uptr base = 0x10001000; base <= 0x10008000; base += 4096) {
         dev->regs = (volatile u32 *)base;
@@ -66,16 +69,18 @@ fail:
     dev->failed = true;
     return -K_EINVAL;
 }
-static int transfer(u64 sector, void *buf, bool write) {
+/* 把请求头、数据和状态串成描述符链；通知设备后等它归还链，最后检查完成状态。 */
+static int transfer(u64 sector, void *buf, bool write, unsigned bytes) {
     if (dev->failed || !buf) return -K_EINVAL;
     if (!dev->regs) { int rc = attach(); if (rc) return rc; }
-    if (sector >= dev->capacity || (write && dev->readonly)) return -K_EINVAL;
+    if (sector >= dev->capacity || bytes / 512 > dev->capacity - sector || (write && dev->readonly)) return -K_EINVAL;
     dev->request.type = write ? 1 : 0;
     dev->request.sector = sector;
     dev->status = 255;
-    if (write) memcpy(dev->data, buf, sizeof(dev->data));
+    if (write) memcpy(dev->data, buf, bytes);
+    /* 三项描述符依次指向请求头、数据、设备写回的完成状态。 */
     dev->desc[0] = (struct descriptor){(uptr)&dev->request, sizeof(dev->request), 1, 1};
-    dev->desc[1] = (struct descriptor){(uptr)dev->data, sizeof(dev->data), write ? 1 : 3, 2};
+    dev->desc[1] = (struct descriptor){(uptr)dev->data, bytes, write ? 1 : 3, 2};
     dev->desc[2] = (struct descriptor){(uptr)&dev->status, 1, 2, 0};
     u16 index = dev->avail.index;
     dev->avail.ring[index % 8] = 0;
@@ -84,20 +89,27 @@ static int transfer(u64 sector, void *buf, bool write) {
     barrier();
     REG(0x50) = 0;
     u64 start = now();
+    /* 设备推进完成队列后才能复用缓冲区；超时则标记设备失效。 */
     while (dev->used.index == index) {
         if (now() - start > 20000000) { dev->failed = true; return -K_EINVAL; }
     }
     barrier();
     if (dev->status || dev->used.ring[index % 8].id) return -K_EINVAL;
-    if (!write) memcpy(buf, dev->data, sizeof(dev->data));
+    if (!write) memcpy(buf, dev->data, bytes);
     return 0;
 }
 int block_read(u64 sector, void *buf) {
-    dev=&devices[0]; return transfer(sector,buf,false);
+    dev=&devices[0]; return transfer(sector,buf,false,512);
 }
 int data_read(u64 sector, void *buf) {
-    dev=&devices[1]; return transfer(sector,buf,false);
+    dev=&devices[1]; return transfer(sector,buf,false,512);
 }
 int block_write(u64 sector, const void *buf) {
-    dev=&devices[1]; return transfer(sector,(void *)buf,true);
+    dev=&devices[1]; return transfer(sector,(void *)buf,true,512);
+}
+
+/* 换页在数据盘上连续存放八个扇区，一次提交整页。 */
+int swap_transfer_page(u64 sector, void *page, bool write) {
+    dev = &devices[1];
+    return transfer(sector, page, write, sizeof(dev->data));
 }

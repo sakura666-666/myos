@@ -1,3 +1,5 @@
+/* 声明控制台字符输入输出接口。 */
+
 #ifndef EASTOS_CONSOLE_H
 #define EASTOS_CONSOLE_H
 void console_init(void);

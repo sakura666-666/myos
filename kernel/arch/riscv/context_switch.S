@@ -1,6 +1,9 @@
+/* 实现底层上下文切换，供核对寄存器保存布局。 */
+
 .section .text
 .globl arch_context_switch
 .align 2
+/* 在两个上下文之间移交执行权。保存布局须与 C 端上下文定义一致。 */
 arch_context_switch:
     /* a0=old，a1=next；独立栈的创建及调度策略尚未实现。 */
     sd ra, 0(a0)

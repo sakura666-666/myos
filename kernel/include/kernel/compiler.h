@@ -1,3 +1,5 @@
+/* 封装编译器相关宏，供底层代码表达编译属性。 */
+
 #ifndef EASTOS_COMPILER_H
 #define EASTOS_COMPILER_H
 #define NORETURN __attribute__((noreturn))

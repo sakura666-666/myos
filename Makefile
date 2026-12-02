@@ -37,7 +37,7 @@ all: $(BUILD)/kernel.elf $(BUILD)/boot.tar
 	@printf "内核已就绪：%s\n" "$<"
 
 check-tools:
-	@command -v $(firstword $(KCC)) >/dev/null 2>&1 || { echo '找不到交叉编译器，请看 docs/01-快速开始.md'; exit 1; }
+	@command -v $(firstword $(KCC)) >/dev/null 2>&1 || { echo '找不到交叉编译器，请看 README.md'; exit 1; }
 	@$(KCC) -dumpmachine | grep -q riscv64 || { echo '需要 RISC-V 64 位交叉编译器，不能使用本机 x86 gcc'; exit 1; }
 
 $(BUILD)/%.o: %.c | check-tools

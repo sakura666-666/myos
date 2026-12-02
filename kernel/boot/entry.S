@@ -1,7 +1,10 @@
+/* CPU 进入内核的汇编入口，准备启动所需环境并移交 C 代码。 */
+
 #include <kernel/config.h>
 .section .text.boot, "ax"
 .globl _entry
 .align 2
+/* 刚上电还没有可用的 C 调用栈。先准备栈，再进入早期 C 启动代码。 */
 _entry:
     /* QEMU 给 a0=hart ID，a1=DTB；只允许 hart 0 进入当前骨架。 */
     csrw mie, zero

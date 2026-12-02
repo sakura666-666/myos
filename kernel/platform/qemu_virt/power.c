@@ -1,3 +1,5 @@
+/* 操作 QEMU virt 平台的电源设备，完成关机等平台操作。 */
+
 #include <platform/power.h>
 #include <platform/qemu_virt.h>
 #include <arch/riscv/csr.h>

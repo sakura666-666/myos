@@ -1,3 +1,5 @@
+/* 保存进程状态，在就绪进程间轮转，处理用户系统调用、阻塞与退出。 */
+
 #include <proc/process.h>
 #include <arch/riscv/trap.h>
 #include <console/console.h>
@@ -10,6 +12,7 @@
 #include <lib/panic.h>
 #include <platform/qemu_virt.h>
 
+/* 将系统调用参数中的用户地址翻译为内核可访问的区间；调用者要遵守返回的边界。 */
 static u8 *user_span(struct user_task *t,const u8 *text,uptr addr,bool writing,usize *available) {
     uptr base=addr & ~(PAGE_SIZE-1UL);
     usize off=addr-base;
@@ -23,6 +26,7 @@ static u8 *user_span(struct user_task *t,const u8 *text,uptr addr,bool writing,u
     if (*available>left) *available=left;
     return page+off;
 }
+/* 从用户空间复制文件名，内核随后使用自己的缓冲区查找文件。 */
 static bool copy_name(struct user_task *t,const u8 *text,uptr addr,char *out,usize cap) {
     for (usize i=0;i<cap;++i) {
         usize available;
@@ -33,6 +37,7 @@ static bool copy_name(struct user_task *t,const u8 *text,uptr addr,char *out,usi
     }
     return false;
 }
+/* 按系统调用号处理进程文件描述符和缓冲区，把结果放回用户上下文。 */
 static i64 task_io(struct user_task *t,const u8 *text) {
     struct trap_frame *f=&t->ctx.regs;
     u64 call=f->x[17],fd=f->x[10];
@@ -77,6 +82,7 @@ static struct user_task pool[TASK_LIMIT];
 static u64 clock_time(void) {
     u64 tick; __asm__ volatile("rdtime %0" : "=r"(tick)); return tick;
 }
+/* 为子进程选择任务槽并装入程序。成功后父进程获得子进程标识。 */
 static i64 spawn_disk(struct user_task *parent, const u8 *image, unsigned pid) {
     char name[100];
     if (!copy_name(parent,image,parent->ctx.regs.x[10],name,sizeof(name))) return -K_EINVAL;
@@ -96,11 +102,13 @@ static i64 spawn_disk(struct user_task *parent, const u8 *image, unsigned pid) {
     }
     return -K_ENOMEM;
 }
+/* 等待前核对父子关系，避免取走其他进程的退出状态。 */
 static struct user_task *child_of(unsigned parent, u64 pid) {
     for (unsigned i=0; i<TASK_LIMIT; ++i)
         if (pool[i].state != PROC_UNUSED && pool[i].parent==parent && pool[i].pid==pid) return &pool[i];
     return NULL;
 }
+/* 外层轮转选择就绪任务；内层处理当前任务的陷入，直到它阻塞、退出或用完时间片。 */
 unsigned run_tasks(struct user_task *initial, usize count, const u8 *text) {
     unsigned live=count, ticks=0, next_pid=count+1;
     memset(pool,0,sizeof(pool));
@@ -124,14 +132,16 @@ unsigned run_tasks(struct user_task *initial, usize count, const u8 *text) {
             const u8 *image=t->owned_text ? t->owned_text : text;
             ran=true; t->state=PROC_RUNNING;
             while (t->state==PROC_RUNNING) {
+                /* 用户寄存器与地址空间必须属于同一进程，先切页表再恢复现场。 */
                 select_table(t->table);
                 user_step(&t->ctx);
+                /* 陷入后恢复内核地址空间，再解释异常原因或访问其他任务。 */
                 select_kernel_table();
                 if (f->scause==((1UL<<63)|1)) {
                     __asm__ volatile("csrci sip,2" ::: "memory");
                     ++ticks; t->state=PROC_READY; break;
                 }
-                if ((f->scause==13 || f->scause==15) && data_page(t,f->stval)) continue;
+                if ((f->scause==13 || f->scause==15) && handle_data_fault(t,f->stval)) continue;
                 if (f->scause==8) {
                     f->sepc+=4;
                     switch (f->x[17]) {
@@ -156,6 +166,7 @@ unsigned run_tasks(struct user_task *initial, usize count, const u8 *text) {
                     default: f->x[10]=task_io(t,image); continue;
                     }
                 } else t->status=-K_EINVAL;
+                /* 退出时先释放执行资源，把状态留给正在等待的父进程。 */
                 release_task(t); t->state=PROC_ZOMBIE; --live;
                 for (unsigned j=0; j<TASK_LIMIT; ++j) {
                     struct user_task *p=&pool[j];

@@ -1,3 +1,5 @@
+/* 声明进程管理和运行相关接口，连接调度、装载和陷入路径。 */
+
 #pragma once
 #include <arch/riscv/trap.h>
 #include <compat/stubs.h>
@@ -32,6 +34,7 @@ struct user_task {
 
 void select_table(u64 *table);
 bool prepare_task(struct user_task *t, const u8 *text);
+bool handle_data_fault(struct user_task *t, uptr addr);
 u8 *data_page(struct user_task *t,uptr addr);
 void release_task(struct user_task *t);
 void select_kernel_table(void);

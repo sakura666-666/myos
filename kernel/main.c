@@ -1,3 +1,5 @@
+/* kernel_main 汇集各子系统初始化，启动后进入内核监视器。 */
+
 #include <kernel/main.h>
 #include <kernel/config.h>
 #include <console/console.h>

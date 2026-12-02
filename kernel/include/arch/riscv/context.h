@@ -1,3 +1,5 @@
+/* 定义切换时保存的 CPU 上下文，与上下文切换汇编配套。 */
+
 #ifndef EASTOS_RISCV_CONTEXT_H
 #define EASTOS_RISCV_CONTEXT_H
 #include <kernel/types.h>

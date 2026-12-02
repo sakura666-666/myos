@@ -1,3 +1,5 @@
+/* 声明自旋锁类型及加锁解锁接口。 */
+
 #ifndef EASTOS_SPINLOCK_H
 #define EASTOS_SPINLOCK_H
 #include <kernel/types.h>

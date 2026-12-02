@@ -1,3 +1,5 @@
+/* 定义跨模块使用的内核错误码。 */
+
 #ifndef EASTOS_ERROR_H
 #define EASTOS_ERROR_H
 /* 内核接口返回负错误码。预留模块不能伪装成成功。 */

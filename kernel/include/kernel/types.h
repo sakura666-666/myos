@@ -1,3 +1,5 @@
+/* 定义内核共用的基础数据类型。 */
+
 #ifndef EASTOS_TYPES_H
 #define EASTOS_TYPES_H
 typedef unsigned char u8;

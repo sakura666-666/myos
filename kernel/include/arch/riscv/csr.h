@@ -1,3 +1,5 @@
+/* 封装 RISC-V 控制状态寄存器的访问及相关位定义。 */
+
 #ifndef EASTOS_RISCV_CSR_H
 #define EASTOS_RISCV_CSR_H
 #include <kernel/types.h>

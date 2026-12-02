@@ -1,3 +1,5 @@
+/* 定义异常现场和处理接口，配合 trap.c 与 trap_entry.S 阅读。 */
+
 #ifndef EASTOS_TRAP_H
 #define EASTOS_TRAP_H
 #include <kernel/types.h>

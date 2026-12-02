@@ -1,3 +1,5 @@
+/* 执行内核自检；修改分配器或用户态支持后可用监视器 test 驱动检查。 */
+
 #include <debug/selftest.h>
 #include <kernel/compiler.h>
 #include <lib/panic.h>
@@ -5,6 +7,7 @@
 #include <mm/page.h>
 #include <mm/vm.h>
 #include <lib/string.h>
+/* 混合申请单页和整块，检查对齐、复用和最终空闲页数。 */
 static void test_page_blocks(void) {
     usize before = page_free_count();
     const usize pages_per_block = PAGE_BLOCK_SIZE / PAGE_SIZE;

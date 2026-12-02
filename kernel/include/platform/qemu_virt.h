@@ -1,3 +1,5 @@
+/* 描述模拟机硬件布局和设备地址，供平台代码和驱动寻址。 */
+
 #ifndef EASTOS_QEMU_VIRT_H
 #define EASTOS_QEMU_VIRT_H
 /* 固定平台契约：QEMU virt、128 MiB RAM；当前不解析 DTB。 */

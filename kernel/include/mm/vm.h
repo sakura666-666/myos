@@ -1,3 +1,5 @@
+/* 声明虚拟内存和地址空间接口，供内核其他模块使用。 */
+
 #ifndef EASTOS_VM_H
 #define EASTOS_VM_H
 #include <kernel/types.h>

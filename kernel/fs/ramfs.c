@@ -1,3 +1,5 @@
+/* 提供文件查找、读写和持久化；用户按文件名访问的数据经过这里。 */
+
 #include <console/printk.h>
 #include <compat/stubs.h>
 #include <kernel/error.h>
@@ -17,6 +19,7 @@ struct record { u64 magic, generation, size; char path[32]; u8 padding[456]; };
 _Static_assert(sizeof(struct record)==512,"disk record");
 #define FS_MAGIC 0x4541535446533031UL
 static bool mounted;
+/* 从磁盘恢复文件槽。比较有效副本后，后续访问使用选定版本。 */
 int vfs_init(void) {
     if (mounted) return 0;
     memset(nodes,0,sizeof(nodes));
@@ -36,16 +39,19 @@ int vfs_init(void) {
     mounted=true;
     return 0;
 }
+/* 更新非当前副本，磁盘写入成功后再发布内存中的新版本。 */
 static int persist(struct vnode *slot,struct vnode *next) {
     u64 gen=slot->generation+1;
     u64 sector=(slot-nodes)*6+(gen%2)*3;
     struct record r={.magic=FS_MAGIC,.generation=gen,.size=next->size};
     memcpy(r.path,next->path,32);
     if (block_write(sector+1,next->data) || block_write(sector+2,next->data+512) || block_write(sector,&r)) return -K_EINVAL;
+    /* 磁盘提交已成功，此时才让后续读取看到新版本。 */
     next->generation=gen; *slot=*next;
     return 0;
 }
 
+/* 统一处理按名查找和创建，调用者通过 create 决定缺失文件的行为。 */
 static int open_node(const char *path, struct vnode **result, bool create) {
     if (vfs_init()) return -K_EINVAL;
     if (!result) return -K_EINVAL;

@@ -1,3 +1,5 @@
+/* 操作 16550 串口寄存器，供控制台发送和接收字符。 */
+
 #include <drivers/uart.h>
 #include <kernel/types.h>
 #include <platform/qemu_virt.h>

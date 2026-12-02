@@ -1,8 +1,11 @@
+/* 执行进入用户态及用户上下文保存、恢复所需的汇编操作。 */
+
 #include <arch/riscv/trap_offsets.h>
 .section .text
 .balign 4
 .globl user_step
 /* Single hart, interrupts disabled. sscratch points to the trusted frame. */
+/* 内核在此交给用户程序执行；下一次陷入时把用户寄存器交还调度循环。 */
 user_step:
     addi sp, sp, -144
     sd ra, 0(sp)
@@ -66,6 +69,7 @@ user_step:
     ld x29, 232(t6)
     ld x30, 240(t6)
     ld t6, 248(t6)
+    /* 硬件从 sepc 取下一条指令，并按 sstatus 中保存的特权级返回。 */
     sret
 .balign 4
 .Luser_trap:

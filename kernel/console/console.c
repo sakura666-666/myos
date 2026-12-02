@@ -1,3 +1,5 @@
+/* 内核控制台字符输入输出，连接上层监视器与底层串口。 */
+
 #include <console/console.h>
 #include <drivers/uart.h>
 void console_init(void) { uart_init(); }

@@ -1,3 +1,5 @@
+/* 约定异常现场各寄存器的偏移，使汇编与 C 使用一致的布局。 */
+
 #ifndef EASTOS_TRAP_OFFSETS_H
 #define EASTOS_TRAP_OFFSETS_H
 /* x[0..31] 在 0..255 字节；以下布局由 C 静态断言共同验证。 */

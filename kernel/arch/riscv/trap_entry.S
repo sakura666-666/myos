@@ -1,7 +1,10 @@
+/* 异常入口的汇编代码，在进入 C 处理函数前保存寄存器并在返回时恢复。 */
+
 #include <arch/riscv/trap_offsets.h>
 .section .text
 .globl trap_entry
 .align 2
+/* 先保存被打断代码的现场；C 处理程序可能调整返回地址，恢复后再执行 sret。 */
 trap_entry:
     /* 仅用于 S-mode 内核陷阱；用户态入口未来需独立栈切换。 */
     addi sp, sp, -TF_SIZE
@@ -83,4 +86,5 @@ trap_entry:
     ld t5, 240(sp)
     ld t6, 248(sp)
     ld sp, 16(sp)
+    /* 寄存器和返回地址均已恢复，交回被打断的执行流。 */
     sret

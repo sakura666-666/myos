@@ -1,3 +1,5 @@
+/* 内核链接脚本，规定入口和各段在内存中的排列。 */
+
 OUTPUT_ARCH(riscv)
 ENTRY(_entry)
 MEMORY { RAM (rwx) : ORIGIN = 0x80000000, LENGTH = 128M }

@@ -1,3 +1,5 @@
+/* 声明内核可用的字符串及内存操作。 */
+
 #ifndef EASTOS_STRING_H
 #define EASTOS_STRING_H
 #include <kernel/types.h>

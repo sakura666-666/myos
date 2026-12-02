@@ -1,3 +1,5 @@
+/* 机器态定时器入口，支持产生调度所用的时钟事件。 */
+
 /* QEMU virt, hart 0. Forward MTIP to delegated supervisor software IRQ. */
 .section .text
 .balign 4
@@ -17,6 +19,7 @@ mtimer_init:
     csrs mie, t0
     ret
 .balign 4
+/* 处理机器态定时器事件并通知主管态，使调度器得到时钟事件。 */
 machine_timer_vector:
     csrrw t0, mscratch, t0
     sd t1, 0(t0)

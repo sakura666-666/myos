@@ -1,3 +1,5 @@
+/* 管理物理页的分配与回收，同时处理连续的 64 KiB 分配块。 */
+
 #include <mm/page.h>
 #include <kernel/compiler.h>
 #include <lib/panic.h>
@@ -29,6 +31,7 @@ static usize free_pages;
 static uptr managed_begin;
 
 /* 两张摘要位图分别索引完全空闲和部分空闲的块。 */
+/* 一个块中的空闲页发生变化时同步更新摘要位图，后续分配才会找到正确的候选块。 */
 static void update_summary(usize index) {
     usize word = index / BITMAP_WORD_BITS;
     u64 bit = 1UL << (index % BITMAP_WORD_BITS);
@@ -42,6 +45,7 @@ static void update_summary(usize index) {
     }
 }
 
+/* 返回位图中最低置位的位置。位编号对应页或块的索引。 */
 static usize first_set(u64 bits) {
     usize bit = 0;
     while (!(bits & 1UL)) {
@@ -51,6 +55,7 @@ static usize first_set(u64 bits) {
     return bit;
 }
 
+/* 先定位有空位的位图字，再在字内找块，避免逐页扫描物理内存。 */
 static usize first_block(const u64 *bitmap) {
     for (usize word = 0; word < BITMAP_WORDS; ++word) {
         if (bitmap[word]) return word * BITMAP_WORD_BITS + first_set(bitmap[word]);
@@ -58,6 +63,7 @@ static usize first_block(const u64 *bitmap) {
     return BLOCK_COUNT;
 }
 
+/* 把内核镜像占用的区域留出，从管理边界开始建立空闲块索引。 */
 void page_init(void) {
     managed_begin = ALIGN_UP((uptr)__kernel_end, PAGE_SIZE);
     KASSERT(managed_begin >= PLATFORM_RAM_BASE && managed_begin < PLATFORM_RAM_END);
@@ -71,6 +77,7 @@ void page_init(void) {
     }
 }
 
+/* 从块中取出一个 4 KiB 页。修改块状态时持锁，交给调用方前清零。 */
 void *page_alloc(void) {
     u64 flags = spin_lock_irqsave(&lock);
     usize index = first_block(partial_free);
@@ -88,6 +95,7 @@ void *page_alloc(void) {
     return page;
 }
 
+/* 整块分配要求同一块内的页全部空闲，返回连续且对齐的物理内存。 */
 void *page_alloc_block(void) {
     u64 flags = spin_lock_irqsave(&lock);
     usize index = first_block(full_free);
@@ -104,6 +112,7 @@ void *page_alloc_block(void) {
     return base;
 }
 
+/* 按物理地址定位块和块内页，归还该页后同步摘要。 */
 void page_free(void *page) {
     uptr addr = (uptr)page;
     KASSERT(addr % PAGE_SIZE == 0 && addr >= managed_begin && addr < PLATFORM_RAM_END);
@@ -119,6 +128,7 @@ void page_free(void *page) {
     spin_unlock_irqrestore(&lock, flags);
 }
 
+/* 整块归还与整块申请配对，校验块所有权后一次恢复全部空闲位。 */
 void page_free_block(void *base) {
     uptr addr = (uptr)base;
     KASSERT(addr % PAGE_BLOCK_SIZE == 0 && addr >= managed_begin && addr < PLATFORM_RAM_END);
@@ -126,6 +136,7 @@ void page_free_block(void *base) {
     u64 flags = spin_lock_irqsave(&lock);
     KASSERT(blocks[index].whole_allocated);
     memset(base, 0xa5, PAGE_BLOCK_SIZE);
+    /* 整块归还后重新允许单页分配，摘要和空闲计数在同一把锁下更新。 */
     blocks[index].whole_allocated = false;
     blocks[index].free_mask = ALL_PAGES_FREE;
     update_summary(index);
@@ -133,6 +144,7 @@ void page_free_block(void *base) {
     spin_unlock_irqrestore(&lock, flags);
 }
 
+/* 返回当前空闲的基本页数，测试用前后差值检查资源回收。 */
 usize page_free_count(void) {
     u64 flags = spin_lock_irqsave(&lock);
     usize count = free_pages;
