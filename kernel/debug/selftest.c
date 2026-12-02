@@ -1,7 +1,7 @@
-#include <kernel/selftest.h>
+#include <debug/selftest.h>
 #include <kernel/compiler.h>
-#include <kernel/panic.h>
-#include <kernel/printk.h>
+#include <lib/panic.h>
+#include <console/printk.h>
 #include <mm/page.h>
 #include <mm/vm.h>
 #include <lib/string.h>

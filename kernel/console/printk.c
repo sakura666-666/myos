@@ -1,6 +1,6 @@
 #include <stdarg.h>
-#include <kernel/console.h>
-#include <kernel/printk.h>
+#include <console/console.h>
+#include <console/printk.h>
 #include <kernel/types.h>
 static void print_unsigned(u64 value, unsigned base) {
     char buf[32]; unsigned n = 0;

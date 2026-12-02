@@ -1,4 +1,4 @@
-#include <kernel/stubs.h>
+#include <compat/stubs.h>
 #include <kernel/compiler.h>
 #include <kernel/error.h>
 

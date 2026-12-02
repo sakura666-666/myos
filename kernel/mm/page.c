@@ -1,7 +1,7 @@
 #include <mm/page.h>
 #include <kernel/compiler.h>
-#include <kernel/panic.h>
-#include <kernel/spinlock.h>
+#include <lib/panic.h>
+#include <lib/spinlock.h>
 #include <platform/qemu_virt.h>
 #include <lib/string.h>
 

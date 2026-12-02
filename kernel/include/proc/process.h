@@ -1,6 +1,6 @@
 #pragma once
 #include <arch/riscv/trap.h>
-#include <kernel/stubs.h>
+#include <compat/stubs.h>
 #include <mm/page.h>
 #define PTE_A 64UL
 #define PTE_D 128UL

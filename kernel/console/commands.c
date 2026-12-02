@@ -1,9 +1,9 @@
-#include <kernel/monitor.h>
+#include <console/monitor.h>
 #include <kernel/config.h>
-#include <kernel/console.h>
-#include <kernel/printk.h>
-#include <kernel/selftest.h>
-#include <kernel/panic.h>
+#include <console/console.h>
+#include <console/printk.h>
+#include <debug/selftest.h>
+#include <lib/panic.h>
 #include <arch/riscv/csr.h>
 #include <boot/info.h>
 #include <mm/page.h>

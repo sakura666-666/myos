@@ -39,16 +39,16 @@ halt
 | 顺序 | 打开的代码 | 检查什么 |
 |---|---|---|
 | 1 | [main.c](kernel/main.c) 的 kernel_main | 看控制台、异常入口、物理页和 Sv39 页表的初始化顺序，以及何时进入监视器。想追第一条指令，再看 [boot/entry.S](kernel/boot/entry.S) 和 [boot/start.c](kernel/boot/start.c)。 |
-| 2 | [commands.c](kernel/commands.c) 的 execute | 输入 run diskhello.elf 时如何取出文件名、调用 user_run_disk 并打印返回值。 |
-| 3 | [diskelf.c](kernel/diskelf.c) 的 disk_load_elf | 从 USTAR 查找文件、检查 ELF 头和装载段。扇区读取跟到 [virtio.c](kernel/drivers/block/virtio.c)。 |
-| 4 | [vm.c](kernel/vm.c) 的 user_run_disk → map_user_image → run_loaded_image | 代码页如何变为用户态可读可执行，独立栈页如何变为可读写，入口地址和初始栈指针在哪里设置。 |
-| 5 | [process.c](kernel/process.c) 的 run_tasks | 在这里区分时钟中断和系统调用，跟踪就绪、运行、退出和栈页回收。用户寄存器的保存恢复在 [user_entry.S](kernel/arch/riscv/user_entry.S)。 |
+| 2 | [commands.c](kernel/console/commands.c) 的 execute | 输入 run diskhello.elf 时如何取出文件名、调用 user_run_disk 并打印返回值。 |
+| 3 | [diskelf.c](kernel/loader/diskelf.c) 的 disk_load_elf | 从 USTAR 查找文件、检查 ELF 头和装载段。扇区读取跟到 [virtio.c](kernel/drivers/block/virtio.c)。 |
+| 4 | [vm.c](kernel/mm/vm.c) 的 user_run_disk → map_user_image → run_loaded_image | 代码页如何变为用户态可读可执行，独立栈页如何变为可读写，入口地址和初始栈指针在哪里设置。 |
+| 5 | [process.c](kernel/proc/process.c) 的 run_tasks | 在这里区分时钟中断和系统调用，跟踪就绪、运行、退出和栈页回收。用户寄存器的保存恢复在 [user_entry.S](kernel/arch/riscv/user_entry.S)。 |
 
 ### 按问题查代码
 
-- **内存**：先读 [page.c](kernel/page.c) 的分配与释放，再看 [selftest.c](kernel/selftest.c) 的分配、复用和回收测试。64 KiB 分配块由连续的 4 KiB 页组成。Sv39 映射和访问权限在 [vm.c](kernel/vm.c)。
+- **内存**：先读 [page.c](kernel/mm/page.c) 的分配与释放，再看 [selftest.c](kernel/debug/selftest.c) 的分配、复用和回收测试。64 KiB 分配块由连续的 4 KiB 页组成。Sv39 映射和访问权限在 [vm.c](kernel/mm/vm.c)。
 - **调度**：单核，10 ms 时钟，时间片轮转。定时器入口在 [mtimer.S](kernel/arch/riscv/mtimer.S)。在 run_tasks 中看被抢占的任务如何回到就绪态。
-- **文件**：启动盘提供只读 ELF；用户态文件经 [ramfs.c](kernel/ramfs.c) 写入独立数据盘。文件描述符和缓冲区检查在 process.c 的 task_io。
+- **文件**：启动盘提供只读 ELF；用户态文件经 [ramfs.c](kernel/fs/ramfs.c) 写入独立数据盘。文件描述符和缓冲区检查在 process.c 的 task_io。
 
 ### 自己验一次
 
@@ -82,7 +82,7 @@ run shell.elf 进入用户态命令行。输入 ls、cat /文件名 或 ELF 文�
 - [diskhello.S](user/diskhello.S) 是从磁盘装入的程序。在项目根目录执行 `make run`，看到 eastos> 后输入 `run diskhello.elf`。
 - [hello.S](user/hello.S) 是编入内核的用户态样例。输入 `run hello` 会看到 hello EastOS 和 exit=0。同一文件里的 user_worker 用于测试轮转、任务栈和文件读写。
 
-要检查系统调用，先找用户代码里的 ecall，再读 [process.c](kernel/process.c) 的 run_tasks 与 task_io。系统调用编号在 [stubs.h](kernel/include/kernel/stubs.h) 的 syscall_number 中。自动测试在项目根目录用 `make test`，退出模拟器用 `halt`。
+要检查系统调用，先找用户代码里的 ecall，再读 [process.c](kernel/proc/process.c) 的 run_tasks 与 task_io。系统调用编号在 [stubs.h](kernel/include/compat/stubs.h) 的 syscall_number 中。自动测试在项目根目录用 `make test`，退出模拟器用 `halt`。
 
 ### 新的用户程序
 
@@ -113,6 +113,8 @@ run shell.elf 进入用户态命令行。输入 ls、cat /文件名 或 ELF 文�
 
 ### 内核实现、平台和驱动
 
+从 `kernel/main.c` 进入内核初始化。内存管理在 `kernel/mm/`，进程与调度在 `kernel/proc/`，文件系统在 `kernel/fs/`，ELF 装载在 `kernel/loader/`。模块头文件在 `kernel/include/` 下按相同职责组织。
+
 | 文件 | 职责与阅读提示 |
 |---|---|
 | [kernel/arch/riscv/context_switch.S](kernel/arch/riscv/context_switch.S) | 实现底层上下文切换，供核对寄存器保存布局。 |
@@ -124,23 +126,23 @@ run shell.elf 进入用户态命令行。输入 ls、cat /文件名 或 ELF 文�
 | [kernel/boot/entry.S](kernel/boot/entry.S) | CPU 进入内核的汇编入口，准备启动所需环境并移交 C 代码。 |
 | [kernel/boot/info.c](kernel/boot/info.c) | 定义启动信息对象，供早期启动与后续内核初始化共享。 |
 | [kernel/boot/start.c](kernel/boot/start.c) | 早期启动代码，设置进入主管态内核所需的机器状态。 |
-| [kernel/commands.c](kernel/commands.c) | 解析内核监视器命令，将 run、test、halt 等输入分派给对应子系统。 |
-| [kernel/console.c](kernel/console.c) | 内核控制台字符输入输出，连接上层监视器与底层串口。 |
-| [kernel/diskelf.c](kernel/diskelf.c) | 从程序归档寻找目标文件，检查 ELF 头并装载可执行段。 |
+| [kernel/console/commands.c](kernel/console/commands.c) | 解析内核监视器命令，将 run、test、halt 等输入分派给对应子系统。 |
+| [kernel/console/console.c](kernel/console/console.c) | 内核控制台字符输入输出，连接上层监视器与底层串口。 |
+| [kernel/loader/diskelf.c](kernel/loader/diskelf.c) | 从程序归档寻找目标文件，检查 ELF 头并装载可执行段。 |
 | [kernel/drivers/block/virtio.c](kernel/drivers/block/virtio.c) | 驱动 VirtIO 块设备，向程序装载、换页和文件存储提供扇区访问。 |
 | [kernel/drivers/serial/uart16550.c](kernel/drivers/serial/uart16550.c) | 操作 16550 串口寄存器，供控制台发送和接收字符。 |
 | [kernel/lib/string.c](kernel/lib/string.c) | 实现独立内核环境中的内存复制、清零和字符串操作。 |
 | [kernel/main.c](kernel/main.c) | kernel_main 汇集各子系统初始化，启动后进入内核监视器。 |
-| [kernel/page.c](kernel/page.c) | 管理物理页的分配与回收，同时处理连续的 64 KiB 分配块。 |
-| [kernel/panic.c](kernel/panic.c) | 处理无法继续执行的内核错误，输出诊断信息。 |
+| [kernel/mm/page.c](kernel/mm/page.c) | 管理物理页的分配与回收，同时处理连续的 64 KiB 分配块。 |
+| [kernel/lib/panic.c](kernel/lib/panic.c) | 处理无法继续执行的内核错误，输出诊断信息。 |
 | [kernel/platform/qemu_virt/power.c](kernel/platform/qemu_virt/power.c) | 操作 QEMU virt 平台的电源设备，完成关机等平台操作。 |
-| [kernel/printk.c](kernel/printk.c) | 把格式化的内核消息送到控制台；启动日志和调试输出可从这里跟踪。 |
-| [kernel/process.c](kernel/process.c) | 保存进程状态，在就绪进程间轮转，处理用户系统调用、阻塞与退出。 |
-| [kernel/ramfs.c](kernel/ramfs.c) | 提供文件查找、读写和持久化；用户按文件名访问的数据经过这里。 |
-| [kernel/selftest.c](kernel/selftest.c) | 执行内核自检；修改分配器或用户态支持后可用监视器 test 驱动检查。 |
-| [kernel/spinlock.c](kernel/spinlock.c) | 实现自旋锁，为内核共享状态提供互斥访问。 |
-| [kernel/stubs.c](kernel/stubs.c) | 保留早期骨架的占位实现。阅读当前进程调度从 process.c 的 run_tasks 开始。 |
-| [kernel/vm.c](kernel/vm.c) | 建立 Sv39 地址映射与访问权限，装配用户地址空间，并处理可换页数据。 |
+| [kernel/console/printk.c](kernel/console/printk.c) | 把格式化的内核消息送到控制台；启动日志和调试输出可从这里跟踪。 |
+| [kernel/proc/process.c](kernel/proc/process.c) | 保存进程状态，在就绪进程间轮转，处理用户系统调用、阻塞与退出。 |
+| [kernel/fs/ramfs.c](kernel/fs/ramfs.c) | 提供文件查找、读写和持久化；用户按文件名访问的数据经过这里。 |
+| [kernel/debug/selftest.c](kernel/debug/selftest.c) | 执行内核自检；修改分配器或用户态支持后可用监视器 test 驱动检查。 |
+| [kernel/lib/spinlock.c](kernel/lib/spinlock.c) | 实现自旋锁，为内核共享状态提供互斥访问。 |
+| [kernel/compat/stubs.c](kernel/compat/stubs.c) | 保留早期骨架的占位实现。阅读当前进程调度从 process.c 的 run_tasks 开始。 |
+| [kernel/mm/vm.c](kernel/mm/vm.c) | 建立 Sv39 地址映射与访问权限，装配用户地址空间，并处理可换页数据。 |
 
 ### 内核头文件
 
@@ -154,16 +156,16 @@ run shell.elf 进入用户态命令行。输入 ls、cat /文件名 或 ELF 文�
 | [kernel/include/drivers/uart.h](kernel/include/drivers/uart.h) | 声明串口驱动接口，供控制台调用。 |
 | [kernel/include/kernel/compiler.h](kernel/include/kernel/compiler.h) | 封装编译器相关宏，供底层代码表达编译属性。 |
 | [kernel/include/kernel/config.h](kernel/include/kernel/config.h) | 集中定义内核构建和运行配置常量。 |
-| [kernel/include/kernel/console.h](kernel/include/kernel/console.h) | 声明控制台字符输入输出接口。 |
+| [kernel/include/console/console.h](kernel/include/console/console.h) | 声明控制台字符输入输出接口。 |
 | [kernel/include/kernel/error.h](kernel/include/kernel/error.h) | 定义跨模块使用的内核错误码。 |
 | [kernel/include/kernel/main.h](kernel/include/kernel/main.h) | 声明内核主入口，连接早期引导与内核初始化。 |
-| [kernel/include/kernel/monitor.h](kernel/include/kernel/monitor.h) | 声明内核监视器接口，供启动代码进入交互循环。 |
-| [kernel/include/kernel/panic.h](kernel/include/kernel/panic.h) | 声明致命错误处理和断言接口。 |
-| [kernel/include/kernel/printk.h](kernel/include/kernel/printk.h) | 声明格式化内核输出接口。 |
-| [kernel/include/kernel/process.h](kernel/include/kernel/process.h) | 声明进程管理和运行相关接口，连接调度、装载和陷入路径。 |
-| [kernel/include/kernel/selftest.h](kernel/include/kernel/selftest.h) | 声明内核自测入口，供监视器调用。 |
-| [kernel/include/kernel/spinlock.h](kernel/include/kernel/spinlock.h) | 声明自旋锁类型及加锁解锁接口。 |
-| [kernel/include/kernel/stubs.h](kernel/include/kernel/stubs.h) | 汇集骨架接口和系统调用编号，查用户 ecall 的编号可从这里开始。 |
+| [kernel/include/console/monitor.h](kernel/include/console/monitor.h) | 声明内核监视器接口，供启动代码进入交互循环。 |
+| [kernel/include/lib/panic.h](kernel/include/lib/panic.h) | 声明致命错误处理和断言接口。 |
+| [kernel/include/console/printk.h](kernel/include/console/printk.h) | 声明格式化内核输出接口。 |
+| [kernel/include/proc/process.h](kernel/include/proc/process.h) | 声明进程管理和运行相关接口，连接调度、装载和陷入路径。 |
+| [kernel/include/debug/selftest.h](kernel/include/debug/selftest.h) | 声明内核自测入口，供监视器调用。 |
+| [kernel/include/lib/spinlock.h](kernel/include/lib/spinlock.h) | 声明自旋锁类型及加锁解锁接口。 |
+| [kernel/include/compat/stubs.h](kernel/include/compat/stubs.h) | 汇集骨架接口和系统调用编号，查用户 ecall 的编号可从这里开始。 |
 | [kernel/include/kernel/types.h](kernel/include/kernel/types.h) | 定义内核共用的基础数据类型。 |
 | [kernel/include/lib/string.h](kernel/include/lib/string.h) | 声明内核可用的字符串及内存操作。 |
 | [kernel/include/mm/page.h](kernel/include/mm/page.h) | 声明物理页和连续块分配接口，调用者由此申请或释放内存。 |

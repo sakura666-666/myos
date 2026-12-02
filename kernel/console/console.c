@@ -1,4 +1,4 @@
-#include <kernel/console.h>
+#include <console/console.h>
 #include <drivers/uart.h>
 void console_init(void) { uart_init(); }
 void console_putc(char c) {

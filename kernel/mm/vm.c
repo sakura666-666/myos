@@ -1,13 +1,13 @@
-#include <kernel/process.h>
+#include <proc/process.h>
 #include <arch/riscv/trap.h>
-#include <kernel/console.h>
-#include <kernel/stubs.h>
+#include <console/console.h>
+#include <compat/stubs.h>
 #include <kernel/error.h>
-#include <kernel/printk.h>
+#include <console/printk.h>
 #include <lib/string.h>
 #include <mm/vm.h>
 #include <mm/page.h>
-#include <kernel/panic.h>
+#include <lib/panic.h>
 #include <platform/qemu_virt.h>
 
 #define PTE_V 1UL

@@ -1,5 +1,5 @@
-#include <kernel/panic.h>
-#include <kernel/printk.h>
+#include <lib/panic.h>
+#include <console/printk.h>
 #include <arch/riscv/csr.h>
 NORETURN void panic(const char *reason) {
     (void)arch_irq_save();

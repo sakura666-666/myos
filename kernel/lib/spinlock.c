@@ -1,4 +1,4 @@
-#include <kernel/spinlock.h>
+#include <lib/spinlock.h>
 #include <arch/riscv/csr.h>
 u64 spin_lock_irqsave(struct spinlock *lock) {
     u64 flags = arch_irq_save();

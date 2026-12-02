@@ -1,3 +1,6 @@
+KERNEL_DIR := kernel
+KERNEL_LINKER_SCRIPT := $(KERNEL_DIR)/arch/riscv/kernel.ld
+
 # 在 Ubuntu 项目根目录执行；无需 sudo。不要修改课程项目的 Makefile。
 .DEFAULT_GOAL := all
 .DELETE_ON_ERROR:
@@ -17,13 +20,14 @@ GDB_ENDPOINT = $(GDB_BIND):$(GDB_PORT)
 ARCH_FLAGS := -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax
 COMMON_FLAGS := $(ARCH_FLAGS) -ffreestanding -fno-builtin -fno-stack-protector \
 -fno-pie -fno-pic -fno-omit-frame-pointer -fno-common -msmall-data-limit=0 \
--ffunction-sections -fdata-sections -Ikernel/include -g3 -O2 -MMD -MP
+-ffunction-sections -fdata-sections -I$(KERNEL_DIR)/include -g3 -O2 -MMD -MP
 CFLAGS := $(COMMON_FLAGS) -std=gnu11 -Wall -Wextra -Werror
 ASFLAGS := $(COMMON_FLAGS)
 LINKFLAGS := $(ARCH_FLAGS) -nostdlib -static -no-pie -Wl,--build-id=none \
--Wl,--no-relax -Wl,-e,_entry -Wl,-T,kernel/arch/riscv/kernel.ld -Wl,-Map,$(BUILD)/kernel.map
-SOURCES_C := $(shell find kernel -name '*.c' | sort)
-SOURCES_S := $(shell find kernel -name '*.S' | sort) user/hello.S
+-Wl,--no-relax -Wl,-e,_entry -Wl,-T,$(KERNEL_LINKER_SCRIPT) -Wl,-Map,$(BUILD)/kernel.map
+# Discover sources recursively so each kernel subsystem can own a directory.
+SOURCES_C := $(shell find $(KERNEL_DIR) -type f -name '*.c' | sort)
+SOURCES_S := $(shell find $(KERNEL_DIR) -type f -name '*.S' | sort) user/hello.S
 OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(SOURCES_C)) $(patsubst %.S,$(BUILD)/%.o,$(SOURCES_S))
 QEMU_ARGS := -machine virt -m 128M -smp 1 -bios none -kernel $(BUILD)/kernel.elf \
 -display none -serial stdio -monitor none -no-reboot
@@ -44,7 +48,7 @@ $(BUILD)/%.o: %.S | check-tools
 	@mkdir -p $(dir $@)
 	@printf "  AS  %s\n" "$<"
 	$(if $(filter 1,$(V)),,@)$(KCC) $(ASFLAGS) -c $< -o $@
-$(BUILD)/kernel.elf: $(OBJECTS) kernel/arch/riscv/kernel.ld Makefile
+$(BUILD)/kernel.elf: $(OBJECTS) $(KERNEL_LINKER_SCRIPT) Makefile
 	@printf "  LD  %s\n" "$@"
 	$(if $(filter 1,$(V)),,@)$(KCC) $(LINKFLAGS) $(OBJECTS) -o $@
 

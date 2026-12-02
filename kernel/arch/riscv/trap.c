@@ -1,7 +1,7 @@
 #include <arch/riscv/trap.h>
 #include <arch/riscv/csr.h>
-#include <kernel/panic.h>
-#include <kernel/printk.h>
+#include <lib/panic.h>
+#include <console/printk.h>
 void trap_init(void) {
     csr_write(stvec, (uptr)trap_entry);
     csr_write(sie, 0); /* 定时器/外部中断尚未实现，不能提前开启。 */

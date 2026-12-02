@@ -1,9 +1,9 @@
 #include <kernel/main.h>
 #include <kernel/config.h>
-#include <kernel/console.h>
-#include <kernel/printk.h>
-#include <kernel/monitor.h>
-#include <kernel/selftest.h>
+#include <console/console.h>
+#include <console/printk.h>
+#include <console/monitor.h>
+#include <debug/selftest.h>
 #include <arch/riscv/trap.h>
 #include <mm/page.h>
 #include <mm/vm.h>

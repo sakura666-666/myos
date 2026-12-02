@@ -1,13 +1,13 @@
-#include <kernel/process.h>
+#include <proc/process.h>
 #include <arch/riscv/trap.h>
-#include <kernel/console.h>
-#include <kernel/stubs.h>
+#include <console/console.h>
+#include <compat/stubs.h>
 #include <kernel/error.h>
-#include <kernel/printk.h>
+#include <console/printk.h>
 #include <lib/string.h>
 #include <mm/vm.h>
 #include <mm/page.h>
-#include <kernel/panic.h>
+#include <lib/panic.h>
 #include <platform/qemu_virt.h>
 
 static u8 *user_span(struct user_task *t,const u8 *text,uptr addr,bool writing,usize *available) {

@@ -1,5 +1,5 @@
 /* Modern virtio-mmio, split queue, single outstanding request on hart 0. */
-#include <kernel/stubs.h>
+#include <compat/stubs.h>
 #include <kernel/error.h>
 #include <lib/string.h>
 
