@@ -88,13 +88,23 @@ int disk_load_elf(const char *name, u8 *page, uptr base, uptr *entry, unsigned s
                 p.offset>f.size || p.filesz>f.size-p.offset ||
                 (p.align>1 && ((p.align&(p.align-1)) || ((p.va-p.offset)&(p.align-1))))) return -K_EINVAL;
             *data_size=p.memsz;
-            for (usize offset=0; offset<((p.memsz+4095)&~4095UL); offset+=512) {
-                u8 block[512]={0};
-                if (offset<p.filesz) {
-                    usize n=p.filesz-offset; if (n>512) n=512;
-                    if (read_at(&f,p.offset+offset,block,n)) return -K_EINVAL;
-                }
-                if (block_write(SWAP_SECTOR(slot,0)+offset/512,block)) return -K_EINVAL;
+            usize length = (p.memsz + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1UL);
+            usize offset = 0;
+            /* 最后一个含文件数据的扇区需要补零。 */
+            while (offset < p.filesz) {
+                u8 block[512] = {0};
+                usize n = p.filesz - offset;
+                if (n > sizeof(block)) n = sizeof(block);
+                if (read_at(&f, p.offset + offset, block, n) ||
+                    block_write(SWAP_SECTOR(slot, 0) + offset / 512, block)) return -K_EINVAL;
+                offset += sizeof(block);
+            }
+            /* 仍然覆盖旧交换槽，将零填充区域按设备缓冲区大小写入。 */
+            while (offset < length) {
+                usize bytes = length - offset;
+                if (bytes > PAGE_BLOCK_SIZE) bytes = PAGE_BLOCK_SIZE;
+                if (swap_zero_range(SWAP_SECTOR(slot, 0) + offset / 512, bytes)) return -K_EINVAL;
+                offset += bytes;
             }
             continue;
         }

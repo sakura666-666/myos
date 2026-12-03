@@ -78,7 +78,7 @@ static int transfer(u64 sector, void *buf, bool write, unsigned bytes) {
     dev->request.type = write ? 1 : 0;
     dev->request.sector = sector;
     dev->status = 255;
-    if (write) memcpy(dev->data, buf, bytes);
+    if (write && buf != dev->data) memcpy(dev->data, buf, bytes);
     /* 三项描述符依次指向请求头、数据、设备写回的完成状态。 */
     dev->desc[0] = (struct descriptor){(uptr)&dev->request, sizeof(dev->request), 1, 1};
     dev->desc[1] = (struct descriptor){(uptr)dev->data, bytes, write ? 1 : 3, 2};
@@ -118,4 +118,12 @@ int swap_transfer_page(u64 sector, void *page, bool write) {
 int swap_read_block(u64 sector, void *base) {
     dev = &devices[1];
     return transfer(sector, base, false, PAGE_BLOCK_SIZE);
+}
+
+/* 使用已有设备缓冲区把连续零扇区一次写入。 */
+int swap_zero_range(u64 sector, unsigned bytes) {
+    dev = &devices[1];
+    if (!bytes || bytes % 512 || bytes > sizeof(dev->data)) return -K_EINVAL;
+    memset(dev->data, 0, bytes);
+    return transfer(sector, dev->data, true, bytes);
 }

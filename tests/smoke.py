@@ -107,6 +107,9 @@ def main(data_disk, expected_counter):
                 or requests != reads + writes - 15 * groups):
             raise AssertionError(f'inconsistent paging counters: {paging.group()}')
         expect('eastos> ')
+        send('run memseq.elf')
+        expect('[run] result=37')
+        expect('eastos> ')
         send('run shell.elf')
         expect('sh> ')
         send('ls')

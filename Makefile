@@ -56,11 +56,12 @@ $(BUILD)/%.elf: user/%.S user/user.ld
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/user.ld -o $@ $<
 
-$(BUILD)/memory.elf: user/memory.c user/memory.ld
+$(BUILD)/memseq.elf: MEMORY_FLAGS := -DMEMORY_SEQUENTIAL
+$(BUILD)/memory.elf $(BUILD)/memseq.elf: user/memory.c user/memory.ld
 	@mkdir -p $(BUILD)
-	$(KCC) $(ARCH_FLAGS) -O2 -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o $@ $<
+	$(KCC) $(ARCH_FLAGS) $(MEMORY_FLAGS) -O2 -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o $@ $<
 
-USER_APPS := diskhello.elf shell.elf memory.elf counter.elf
+USER_APPS := diskhello.elf shell.elf memory.elf memseq.elf counter.elf
 $(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS))
 	tar --format=ustar -cf $@ -C $(BUILD) $(USER_APPS)
 
