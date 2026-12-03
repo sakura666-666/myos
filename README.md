@@ -2,6 +2,8 @@
 
 EastOS 是一个可以在 QEMU 上启动的 64 位 RISC-V 内核。开发时，VS Code 通过 SSH 打开 Ubuntu 上的源码，Ubuntu 负责编译，QEMU 模拟运行内核的 RISC-V 计算机。看到 `eastos>` 时，你已经进入自己编译的内核。
 
+[分页优化实验与数据](README-optimization.md)
+
 ## 第一次运行
 
 在远程 VS Code 打开含有 Makefile 的项目根目录，新建终端。需要 GNU Make、RISC-V 交叉 GCC 和配套 binutils、qemu-system-riscv64、Python 3。Makefile 会寻找 riscv64-unknown-elf- 或 riscv64-linux-gnu- 等工具前缀。按顺序执行：
