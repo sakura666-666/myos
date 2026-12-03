@@ -1,6 +1,14 @@
 typedef unsigned long word;
 static volatile word initial=37;
-static volatile word values[4096];
+#define TEST_PAGES 64U
+#define WORDS_PER_PAGE 512U
+static volatile word values[TEST_PAGES * WORDS_PER_PAGE];
+
+static unsigned page_word(unsigned visit, long pid) {
+    /* 两个进程顺序访问，另一个走遍全部页面且保持非相邻访问。 */
+    unsigned page = pid == 3 ? (visit * 17U) % TEST_PAGES : visit;
+    return page * WORDS_PER_PAGE;
+}
 static long call(word number,word arg) {
     register word a0 asm("a0")=arg;
     register word a7 asm("a7")=number;
@@ -17,12 +25,16 @@ void _start(void) {
         ok &= first>0 && second>first;
     }
     initial=pid;
-    for (unsigned i=0;i<4096;i+=512) {
+    for (unsigned visit = 0; visit < TEST_PAGES; ++visit) {
+        unsigned i = page_word(visit, pid);
         ok &= values[i]==0;
         values[i]=pid+i;
     }
     call(10,10);
-    for (unsigned i=0;i<4096;i+=512) ok &= values[i]==(word)pid+i;
+    for (unsigned visit = 0; visit < TEST_PAGES; ++visit) {
+        unsigned i = page_word(visit, pid);
+        ok &= values[i] == (word)pid + i;
+    }
     ok &= initial==(word)pid;
     if (pid==1) { ok &= call(9,first)==37; ok &= call(9,second)==37; }
     call(2,ok ? 37 : 1);

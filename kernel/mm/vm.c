@@ -125,8 +125,15 @@ static u64 table_entry(const void *page) {
     return (((uptr)page >> 12) << 10) | PTE_V;
 }
 /* 统计范围是一次 run 及其派生的子进程。 */
+#define GROUP_PAGES (PAGE_BLOCK_SIZE / PAGE_SIZE)
+#define SEQUENTIAL_THRESHOLD 4
+_Static_assert((USER_DATA_BASE % PAGE_BLOCK_SIZE) == 0, "user data must be group-aligned");
+_Static_assert(((USER_DATA_BASE >> 12) & 511) + USER_DATA_PAGES <= 512,
+               "user data must fit its leaf page table");
+
 static struct paging_stats {
     unsigned faults, page_ins, dirty_outs, swap_requests, table_switches;
+    unsigned groups, group_fallbacks;
 } stats;
 
 /* 各地址空间复用 ASID 0，写入新根后刷新旧翻译，再继续访问内存。 */
@@ -146,10 +153,52 @@ bool prepare_task(struct user_task *t, const u8 *text) {
     t->leaf[(USER_STACK >> 12) & 511] = table_entry(t->stack) | PTE_U | PTE_R | PTE_W | PTE_A | PTE_D;
     return true;
 }
-/* Three resident writable pages per process; RISC-V sets A/D on access. */
-/* 只在硬件报告读写缺页时计数；系统调用复制缓冲区也可能主动调页。 */
+/* 先读整块，成功后一次发布映射。失败路径仍可使用单页换入。 */
+static bool read_page_group(struct user_task *t, unsigned page) {
+    unsigned first = (USER_DATA_BASE >> 12) & 511;
+    unsigned slots[GROUP_PAGES];
+    unsigned free_count = 0;
+    for (unsigned j = 0; j < GROUP_PAGES; ++j)
+        if (t->leaf[first + page + j] & PTE_V) return false;
+    for (unsigned i = 0; i < USER_RESIDENT_PAGES && free_count < GROUP_PAGES; ++i)
+        if (!t->resident[i].frame) slots[free_count++] = i;
+    if (free_count != GROUP_PAGES) return false;
+
+    u8 *block = page_alloc_block();
+    if (!block) return false;
+    ++stats.swap_requests;
+    if (swap_read_block(SWAP_SECTOR(t->slot, page), block)) {
+        page_free_block(block);
+        return false;
+    }
+    page_split_block(block);
+    for (unsigned j = 0; j < GROUP_PAGES; ++j) {
+        u8 *frame = block + j * PAGE_SIZE;
+        t->resident[slots[j]].frame = frame;
+        t->resident[slots[j]].page = page + j;
+        /* 预读页由硬件在实际访问时设置 A 位，Clock 仍能独立回收。 */
+        t->leaf[first + page + j] = table_entry(frame) | PTE_R | PTE_W | PTE_U;
+    }
+    stats.page_ins += GROUP_PAGES;
+    ++stats.groups;
+    return true;
+}
+
+/* 只观察用户 CPU 发出的缺页，系统调用主动复制缓冲区时沿用单页路径。 */
 bool handle_data_fault(struct user_task *t, uptr addr) {
     ++stats.faults;
+    if (addr < USER_DATA_BASE || addr - USER_DATA_BASE >= t->data_size) return false;
+    unsigned page = (addr - USER_DATA_BASE) / PAGE_SIZE;
+    bool sequential = t->sequential_faults && page == t->last_fault_page + 1;
+    bool group_candidate = sequential && t->sequential_faults >= SEQUENTIAL_THRESHOLD &&
+                           page % GROUP_PAGES == 0 &&
+                           (page + GROUP_PAGES) * PAGE_SIZE <= t->data_size;
+    t->sequential_faults = sequential ? t->sequential_faults + 1 : 1;
+    t->last_fault_page = page;
+    if (group_candidate) {
+        if (read_page_group(t, page)) return true;
+        ++stats.group_fallbacks;
+    }
     return data_page(t, addr) != NULL;
 }
 
@@ -161,7 +210,7 @@ u8 *data_page(struct user_task *t,uptr addr) {
     u64 *pte=&t->leaf[first+page];
     if (*pte&PTE_V) return (u8 *)((*pte>>10)<<12);
     for (;;) {
-        unsigned i=t->hand; t->hand=(i+1)%3;
+        unsigned i=t->hand; t->hand=(i+1)%USER_RESIDENT_PAGES;
         u8 *frame=t->resident[i].frame;
         if (frame) {
             unsigned old=t->resident[i].page;
@@ -194,7 +243,7 @@ u8 *data_page(struct user_task *t,uptr addr) {
 }
 /* 归还此任务持有的驻留页，避免后续复用任务槽时泄漏物理内存。 */
 void release_task(struct user_task *t) {
-    for (unsigned i=0;i<3;++i) if (t->resident[i].frame) page_free(t->resident[i].frame);
+    for (unsigned i=0;i<USER_RESIDENT_PAGES;++i) if (t->resident[i].frame) page_free(t->resident[i].frame);
     if (t->table) page_free(t->table);
     if (t->middle) page_free(t->middle);
     if (t->leaf) page_free(t->leaf);
@@ -271,8 +320,9 @@ i64 user_run_disk(const char *name) {
     map_user_image(&pages);
     i64 status=run_loaded_image(pages,entry,data_size);
     KASSERT(page_free_count()==before);
-    printk("[paging] faults=%u page_ins=%u dirty_outs=%u swap_requests=%u table_switches=%u\n",
-           stats.faults, stats.page_ins, stats.dirty_outs, stats.swap_requests, stats.table_switches);
+    printk("[paging] faults=%u page_ins=%u dirty_outs=%u swap_requests=%u table_switches=%u groups=%u group_fallbacks=%u\n",
+           stats.faults, stats.page_ins, stats.dirty_outs, stats.swap_requests, stats.table_switches,
+           stats.groups, stats.group_fallbacks);
     return status;
 }
 

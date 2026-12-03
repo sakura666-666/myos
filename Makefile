@@ -67,10 +67,11 @@ $(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS))
 QEMU_ARGS += -global virtio-mmio.force-legacy=false -drive if=none,format=raw,readonly=on,id=bootvol,file=$(BUILD)/boot.tar -device virtio-blk-device,drive=bootvol
 
 DATA_DISK ?= $(BUILD)/east-data.img
-$(DATA_DISK):
-	@mkdir -p $(dir $@)
-	@test -e $@ || truncate -s 4M $@
-run debug: $(DATA_DISK)
+.PHONY: prepare-data-disk
+prepare-data-disk:
+	@mkdir -p "$(dir $(DATA_DISK))"
+	@truncate -s '>16M' "$(DATA_DISK)"
+run debug: prepare-data-disk
 QEMU_ARGS += -drive if=none,id=eastdata,file=$(DATA_DISK),format=raw,cache=writethrough -device virtio-blk-device,drive=eastdata
 
 run: all

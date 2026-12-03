@@ -112,6 +112,17 @@ void *page_alloc_block(void) {
     return base;
 }
 
+/* 分配状态和空闲计数保持原值，只改变后续归还的粒度。 */
+void page_split_block(void *base) {
+    uptr addr = (uptr)base;
+    KASSERT(addr % PAGE_BLOCK_SIZE == 0 && addr >= managed_begin && addr < PLATFORM_RAM_END);
+    usize index = (addr - PLATFORM_RAM_BASE) / PAGE_BLOCK_SIZE;
+    u64 flags = spin_lock_irqsave(&lock);
+    KASSERT(blocks[index].whole_allocated && blocks[index].free_mask == 0);
+    blocks[index].whole_allocated = false;
+    spin_unlock_irqrestore(&lock, flags);
+}
+
 /* 按物理地址定位块和块内页，归还该页后同步摘要。 */
 void page_free(void *page) {
     uptr addr = (uptr)page;

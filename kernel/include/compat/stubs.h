@@ -33,6 +33,7 @@ i64 syscall_dispatch(u64 number, const u64 args[6]);
 /* TODO：virtio-blk 驱动，sector 单位为 512 字节。 */
 int data_read(u64 sector, void *buffer);
 int block_read(u64 sector, void *buffer);
+int swap_read_block(u64 sector, void *base);
 int swap_transfer_page(u64 sector, void *page, bool write);
 int block_write(u64 sector, const void *buffer);
 

@@ -4,6 +4,7 @@
 #include <arch/riscv/trap.h>
 #include <compat/stubs.h>
 #include <mm/page.h>
+#define USER_RESIDENT_PAGES 32
 #define PTE_A 64UL
 #define PTE_D 128UL
 #define USER_TEXT 0x40000000UL
@@ -22,7 +23,8 @@ struct user_task {
     u64 *table, *middle, *leaf;
     usize data_size;
     unsigned slot, hand;
-    struct { u8 *frame; unsigned page; } resident[3];
+    unsigned last_fault_page, sequential_faults;
+    struct { u8 *frame; unsigned page; } resident[USER_RESIDENT_PAGES];
     u8 *owned_text;
     bool input_wait;
     unsigned parent, waiting;

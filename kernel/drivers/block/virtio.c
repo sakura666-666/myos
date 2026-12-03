@@ -4,6 +4,7 @@
 #include <compat/stubs.h>
 #include <kernel/error.h>
 #include <lib/string.h>
+#include <mm/page.h>
 
 struct descriptor { u64 addr; u32 len; u16 flags, next; };
 struct device {
@@ -11,7 +12,7 @@ struct descriptor desc[8] __attribute__((aligned(16)));
 struct { u16 flags, index, ring[8]; } avail __attribute__((aligned(2)));
 volatile struct { u16 flags, index; struct { u32 id, len; } ring[8]; } used __attribute__((aligned(4)));
 struct { u32 type, reserved; u64 sector; } request;
-u8 data[4096];
+u8 data[PAGE_BLOCK_SIZE];
 volatile u8 status;
 volatile u32 *regs;
 bool readonly, failed;
@@ -111,5 +112,10 @@ int block_write(u64 sector, const void *buf) {
 /* 换页在数据盘上连续存放八个扇区，一次提交整页。 */
 int swap_transfer_page(u64 sector, void *page, bool write) {
     dev = &devices[1];
-    return transfer(sector, page, write, sizeof(dev->data));
+    return transfer(sector, page, write, PAGE_SIZE);
+}
+
+int swap_read_block(u64 sector, void *base) {
+    dev = &devices[1];
+    return transfer(sector, base, false, PAGE_BLOCK_SIZE);
 }

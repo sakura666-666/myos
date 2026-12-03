@@ -98,11 +98,13 @@ def main(data_disk, expected_counter):
         start = len(output)
         send('run memory.elf')
         expect('[run] result=37')
-        paging = re.search(rb'faults=(\d+) page_ins=(\d+) dirty_outs=(\d+) swap_requests=(\d+) table_switches=(\d+)', output[start:cursor])
+        paging = re.search(rb'faults=(\d+) page_ins=(\d+) dirty_outs=(\d+) swap_requests=(\d+) table_switches=(\d+) groups=(\d+) group_fallbacks=(\d+)', output[start:cursor])
         if paging is None:
             raise AssertionError('missing paging counters for memory.elf')
-        faults, reads, writes, requests, switches = map(int, paging.groups())
-        if min(faults, reads, writes, switches) == 0 or requests != reads + writes:
+        faults, reads, writes, requests, switches, groups, fallbacks = map(int, paging.groups())
+        # 两个顺序进程各命中一次。稀疏进程只走 4 KiB；预算不足也要继续运行。
+        if (min(faults, reads, writes, switches, fallbacks) == 0 or groups != 2
+                or requests != reads + writes - 15 * groups):
             raise AssertionError(f'inconsistent paging counters: {paging.group()}')
         expect('eastos> ')
         send('run shell.elf')
@@ -159,7 +161,7 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as directory:
         data_disk = Path(directory) / 'data.img'
         with data_disk.open('wb') as f:
-            f.truncate(4 * 1024 * 1024)
+            f.truncate(16 * 1024 * 1024)
         main(data_disk, 1)
         main(data_disk, 2)
         print('PERSIST PASS: counter survived a second QEMU boot')

@@ -5,7 +5,7 @@
 #include <kernel/types.h>
 void vm_init(void);
 #define USER_DATA_BASE 0x40010000UL
-#define USER_DATA_PAGES 16
+#define USER_DATA_PAGES 256
 #define SWAP_SECTOR(slot, page) (128UL + ((slot)*USER_DATA_PAGES + (page))*8UL)
 int disk_load_elf(const char *name, u8 *page, uptr base, uptr *entry, unsigned slot, usize *data_size);
 i64 user_run_disk(const char *name);
