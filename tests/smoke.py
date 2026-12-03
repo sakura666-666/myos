@@ -11,6 +11,23 @@ import threading
 import time
 from pathlib import Path
 
+def check_paging(program, output):
+    line = re.search(r'\[paging\] ([^\r\n]+)', output)
+    if not line:
+        raise AssertionError(f'{program}: missing paging counters')
+    counts = {key: int(value) for key, value in re.findall(r'(\w+)=(\d+)', line[1])}
+    reasons = ('already_mapped', 'insufficient_slots', 'block_unavailable', 'group_read_errors')
+    reads, writes, groups = (counts[key] for key in ('page_ins', 'dirty_outs', 'groups'))
+    # 两个工作负载都必须实际换页、写回并触发成组换入。
+    if min(counts['faults'], counts['table_switches'], writes, groups) < 1 or reads < 16 * groups:
+        raise AssertionError(f'{program}: expected paging and group reads: {counts}')
+    # 每次成功的 16 页合并读节省 15 个请求；健康测试盘不应报告读失败。
+    if counts['group_read_errors'] or counts['swap_requests'] != reads + writes - 15 * groups:
+        raise AssertionError(f'{program}: unexpected swap I/O: {counts}')
+    if counts['group_fallbacks'] != sum(counts[key] for key in reasons):
+        raise AssertionError(f'{program}: unaccounted group fallback: {counts}')
+
+
 def main(data_disk, expected_counter):
     parser = argparse.ArgumentParser()
     parser.add_argument('--qemu', default='qemu-system-riscv64')
@@ -95,21 +112,12 @@ def main(data_disk, expected_counter):
         send('run counter.elf')
         expect(f'[run] result={expected_counter}')
         expect('eastos> ')
-        start = len(output)
-        send('run memory.elf')
-        expect('[run] result=37')
-        paging = re.search(rb'faults=(\d+) page_ins=(\d+) dirty_outs=(\d+) swap_requests=(\d+) table_switches=(\d+) groups=(\d+) group_fallbacks=(\d+)', output[start:cursor])
-        if paging is None:
-            raise AssertionError('missing paging counters for memory.elf')
-        faults, reads, writes, requests, switches, groups, fallbacks = map(int, paging.groups())
-        # 两个顺序进程各命中一次。稀疏进程只走 4 KiB；预算不足也要继续运行。
-        if (min(faults, reads, writes, switches, fallbacks) == 0 or groups != 2
-                or requests != reads + writes - 15 * groups):
-            raise AssertionError(f'inconsistent paging counters: {paging.group()}')
-        expect('eastos> ')
-        send('run memseq.elf')
-        expect('[run] result=37')
-        expect('eastos> ')
+        for program in ('memory.elf', 'memseq.elf'):
+            start = len(output)
+            send(f'run {program}')
+            expect('[run] result=37')
+            check_paging(program, output[start:cursor].decode('ascii', errors='replace'))
+            expect('eastos> ')
         send('run shell.elf')
         expect('sh> ')
         send('ls')

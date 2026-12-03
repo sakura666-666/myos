@@ -134,6 +134,7 @@ _Static_assert(((USER_DATA_BASE >> 12) & 511) + USER_DATA_PAGES <= 512,
 static struct paging_stats {
     unsigned faults, page_ins, dirty_outs, swap_requests, table_switches;
     unsigned groups, group_fallbacks;
+    unsigned already_mapped, insufficient_slots, block_unavailable, group_read_errors;
 } stats;
 
 /* 各地址空间复用 ASID 0，写入新根后刷新旧翻译，再继续访问内存。 */
@@ -159,15 +160,25 @@ static bool read_page_group(struct user_task *t, unsigned page) {
     unsigned slots[GROUP_PAGES];
     unsigned free_count = 0;
     for (unsigned j = 0; j < GROUP_PAGES; ++j)
-        if (t->leaf[first + page + j] & PTE_V) return false;
+        if (t->leaf[first + page + j] & PTE_V) {
+            ++stats.already_mapped;
+            return false;
+        }
     for (unsigned i = 0; i < USER_RESIDENT_PAGES && free_count < GROUP_PAGES; ++i)
         if (!t->resident[i].frame) slots[free_count++] = i;
-    if (free_count != GROUP_PAGES) return false;
+    if (free_count != GROUP_PAGES) {
+        ++stats.insufficient_slots;
+        return false;
+    }
 
     u8 *block = page_alloc_block();
-    if (!block) return false;
+    if (!block) {
+        ++stats.block_unavailable;
+        return false;
+    }
     ++stats.swap_requests;
     if (swap_read_block(SWAP_SECTOR(t->slot, page), block)) {
+        ++stats.group_read_errors;
         page_free_block(block);
         return false;
     }
@@ -320,9 +331,11 @@ i64 user_run_disk(const char *name) {
     map_user_image(&pages);
     i64 status=run_loaded_image(pages,entry,data_size);
     KASSERT(page_free_count()==before);
-    printk("[paging] faults=%u page_ins=%u dirty_outs=%u swap_requests=%u table_switches=%u groups=%u group_fallbacks=%u\n",
+    printk("[paging] faults=%u page_ins=%u dirty_outs=%u swap_requests=%u table_switches=%u groups=%u group_fallbacks=%u "
+           "already_mapped=%u insufficient_slots=%u block_unavailable=%u group_read_errors=%u\n",
            stats.faults, stats.page_ins, stats.dirty_outs, stats.swap_requests, stats.table_switches,
-           stats.groups, stats.group_fallbacks);
+           stats.groups, stats.group_fallbacks, stats.already_mapped, stats.insufficient_slots,
+           stats.block_unavailable, stats.group_read_errors);
     return status;
 }
 
