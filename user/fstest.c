@@ -1,7 +1,8 @@
-/* 文件系统验收：8 KiB 多块写、seek 读回、unlink、再创建。 */
+/* 文件系统验收：64 KiB 多块写、seek 读回、unlink、再创建。 */
 typedef unsigned long word;
 
-static char buf[1024] = {1};
+enum { BLOCK = 4096, BLOCKS = 16, LIMIT = BLOCK * BLOCKS };
+static volatile unsigned char buf[BLOCK] __attribute__((aligned(BLOCK)));
 
 static long call1(word n, word a) {
     register word a0 asm("a0") = a;
@@ -27,34 +28,50 @@ static long call3(word n, word a, word b, word c) {
     return (long)a0;
 }
 
+static unsigned char pattern(unsigned block, unsigned offset) {
+    return (unsigned char)(17U * block + 13U * offset + (offset >> 8));
+}
+
+static __attribute__((noreturn)) void finish(word status) {
+    call1(2, status);
+    __builtin_unreachable();
+}
+
 void _start(void) {
-    for (unsigned i = 0; i < 1024; ++i) buf[i] = (char)(i & 0xff);
+    const word name = (word)"/big", data = (word)buf;
+    if (call1(13, name) != -2) finish(41);
+    long fd = call1(4, name);
+    if (fd < 3) finish(42);
+    for (unsigned b = 0; b < BLOCKS; ++b) {
+        for (unsigned i = 0; i < BLOCK; ++i) buf[i] = pattern(b, i);
+        if (call3(1, (word)fd, data, BLOCK) != BLOCK) finish(43);
+    }
+    if (call3(1, (word)fd, data, 1) != -28 || call1(6, (word)fd) != 0)
+        finish(44);
 
-    long fd = call1(4, (word)"/big"); /* open or create */
-    int ok = fd >= 3;
-    for (unsigned p = 0; p < 8; ++p)
-        ok &= call3(1, (word)fd, (word)buf, 1024) == 1024;
-    ok &= call1(6, (word)fd) == 0;
+    fd = call1(13, name);
+    if (fd < 3) finish(45);
+    for (unsigned visit = 0; visit < BLOCKS; ++visit) {
+        unsigned b = (5 * visit) % BLOCKS;
+        if (call2(15, (word)fd, b * BLOCK) != b * BLOCK ||
+            call3(5, (word)fd, data, BLOCK) != BLOCK) finish(46);
+        for (unsigned i = 0; i < BLOCK; ++i)
+            if (buf[i] != pattern(b, i)) finish(47);
+    }
+    if (call2(15, (word)fd, LIMIT) != LIMIT ||
+        call3(5, (word)fd, data, 1) != 0 ||
+        call2(15, (word)fd, LIMIT + 1) != -22 ||
+        call1(6, (word)fd) != 0) finish(48);
 
-    fd = call1(13, (word)"/big"); /* open existing */
-    ok &= fd >= 3;
-    ok &= call2(15, (word)fd, 4096) == 4096; /* seek */
-    for (unsigned i = 0; i < 1024; ++i) buf[i] = 0;
-    ok &= call3(5, (word)fd, (word)buf, 1024) == 1024;
-    ok &= buf[0] == 0 && buf[1] == 1;
-    ok &= call2(15, (word)fd, 0) == 0;
-    ok &= call3(5, (word)fd, (word)buf, 1024) == 1024;
-    ok &= buf[0] == 0 && buf[1] == 1;
-    ok &= call1(6, (word)fd) == 0;
-
-    ok &= call1(14, (word)"/big") == 0; /* unlink */
-    ok &= call1(13, (word)"/big") < 0;
+    if (call1(14, name) != 0 || call1(13, name) != -2) finish(49);
+    fd = call1(4, name);
+    if (fd < 3 || call3(5, (word)fd, data, 1) != 0 ||
+        call1(6, (word)fd) != 0 || call1(14, name) != 0) finish(50);
 
     fd = call1(4, (word)"/keep");
-    ok &= fd >= 3;
-    ok &= call3(1, (word)fd, (word)"ok", 2) == 2;
-    ok &= call1(6, (word)fd) == 0;
-
-    call1(2, ok ? 37 : 1);
-    __builtin_unreachable();
+    if (fd < 3 || call3(1, (word)fd, (word)"ok", 2) != 2 ||
+        call1(6, (word)fd) != 0) finish(51);
+    static const char msg[] = "[fs-limit] PASS bytes=65536 blocks=16\n";
+    if (call3(1, 1, (word)msg, sizeof(msg) - 1) != sizeof(msg) - 1) finish(52);
+    finish(37);
 }

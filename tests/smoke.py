@@ -102,6 +102,7 @@ def main(data_disk, expected_counter):
         expect('[run] result=37', 60)
         expect('eastos> ', 30)
         send('run fstest.elf')
+        expect('[fs-limit] PASS bytes=65536 blocks=16', 60)
         expect('[run] result=37', 60)
         expect('eastos> ', 30)
         send('run dirtest.elf')

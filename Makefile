@@ -35,7 +35,7 @@ OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(SOURCES_C)) $(patsubst %.S,$(BUILD)/%.o
 QEMU_ARGS := -machine virt -m 128M -smp 1 -bios none -kernel $(BUILD)/kernel.elf \
 -display none -serial stdio -monitor none -no-reboot
 
-.PHONY: all check-tools run test bench debug gdb clean disasm help
+.PHONY: all check-tools run test test-compare bench debug gdb clean disasm help
 all: $(BUILD)/kernel.elf $(BUILD)/boot.tar
 	@printf "内核已就绪：%s\n" "$<"
 
@@ -75,8 +75,19 @@ $(BUILD)/dirtest.elf: user/dirtest.c user/memory.ld
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) -O2 -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o $@ $<
 
-USER_APPS := diskhello.elf shell.elf memory.elf memstress.elf fstest.elf dirtest.elf counter.elf
-$(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS))
+COMPARE_ROOT := user/tests
+TEST_REPEAT ?= 5
+COMPARE_APPS := cmpseq.elf cmprand.elf cmpfs.elf
+COMPARE_TARGETS := $(addprefix $(BUILD)/,$(COMPARE_APPS))
+$(BUILD)/cmpseq.elf: COMPARE_CASE := 0
+$(BUILD)/cmprand.elf: COMPARE_CASE := 1
+$(BUILD)/cmpfs.elf: COMPARE_CASE := 2
+$(COMPARE_TARGETS): $(COMPARE_ROOT)/guest/compare.c user/memory.ld Makefile | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) -DCOMPARE_CASE=$(COMPARE_CASE) -Os -Wall -Wextra -Werror -ffreestanding -fno-builtin -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o $@ $<
+
+USER_APPS := diskhello.elf shell.elf memory.elf memstress.elf fstest.elf dirtest.elf counter.elf $(COMPARE_APPS)
+$(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS)) Makefile
 	tar --format=ustar -cf $@ -C $(BUILD) $(USER_APPS)
 
 QEMU_ARGS += -global virtio-mmio.force-legacy=false -drive if=none,format=raw,readonly=on,id=bootvol,file=$(BUILD)/boot.tar -device virtio-blk-device,drive=bootvol
@@ -106,3 +117,6 @@ clean:
 help:
 	@printf '%s\n' 'make         编译内核' 'make run     编译并启动 QEMU（输入 halt 退出）' 'make test    编译并运行自动测试' 'make bench   跑换页基准并生成 build/bench.csv' 'make debug   启动 QEMU 等待调试器' 'make gdb     连接调试器' 'make disasm  生成反汇编' 'make clean   清理构建产物' 'make V=1     显示完整编译命令'
 -include $(OBJECTS:.o=.d)
+
+test-compare: all
+	$(PYTHON) -u $(COMPARE_ROOT)/host/compare.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf" --variant try2 --repeat "$(TEST_REPEAT)"
