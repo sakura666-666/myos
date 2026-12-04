@@ -22,6 +22,14 @@ COMMON_FLAGS := $(ARCH_FLAGS) -ffreestanding -fno-builtin -fno-stack-protector \
 -fno-pie -fno-pic -fno-omit-frame-pointer -fno-common -msmall-data-limit=0 \
 -ffunction-sections -fdata-sections -I$(KERNEL_DIR)/include -g3 -O2 -MMD -MP
 CFLAGS := $(COMMON_FLAGS) -std=gnu11 -Wall -Wextra -Werror
+# The comparison probe is enabled only in a separate test build directory.
+COMPARE_RAW ?= 0
+ifeq ($(COMPARE_RAW),1)
+ifneq ($(BUILD),build-compare)
+$(error COMPARE_RAW=1 requires BUILD=build-compare)
+endif
+CFLAGS += -DEASTOS_COMPARE_RAW
+endif
 ASFLAGS := $(COMMON_FLAGS)
 LINKFLAGS := $(ARCH_FLAGS) -nostdlib -static -no-pie -Wl,--build-id=none \
 -Wl,--no-relax -Wl,-e,_entry -Wl,-T,$(KERNEL_LINKER_SCRIPT) -Wl,-Map,$(BUILD)/kernel.map
@@ -60,8 +68,32 @@ $(BUILD)/memory.elf: user/memory.c user/memory.ld
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) -O2 -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o $@ $<
 
-USER_APPS := diskhello.elf shell.elf memory.elf counter.elf
-$(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS))
+COMPARE_CASES := cmpseq cmprand cmpfs cmphot
+COMPARE_PROCS := proccommon procmini procyield proccpu
+COMPARE_APPS := $(addsuffix .elf,$(COMPARE_CASES) $(COMPARE_PROCS) cmpfsext)
+COMPARE_ROOT := user/tests
+TEST_REPEAT ?= 5
+COMPARE_CFLAGS := -Os -ffreestanding -fno-builtin -Wall -Wextra -Werror -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none
+$(BUILD)/cmpseq.elf: CMP_CASE := 0
+$(BUILD)/cmprand.elf: CMP_CASE := 1
+$(BUILD)/cmpfs.elf: CMP_CASE := 2
+$(BUILD)/cmphot.elf: CMP_CASE := 3
+$(addprefix $(BUILD)/,$(addsuffix .elf,$(COMPARE_CASES))): $(COMPARE_ROOT)/guest/compare.c user/memory.ld Makefile | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(COMPARE_CFLAGS) -DCOMPARE_CASE=$(CMP_CASE) -Wl,-T,user/memory.ld -o $@ $<
+$(BUILD)/proccommon.elf: PROC_COMMON := 0
+$(BUILD)/procmini.elf: PROC_COMMON := 1
+$(BUILD)/procyield.elf: PROC_COMMON := 2
+$(BUILD)/proccpu.elf: PROC_COMMON := 3
+$(addprefix $(BUILD)/,$(addsuffix .elf,$(COMPARE_PROCS))): $(COMPARE_ROOT)/guest/proc_common.c user/user.ld Makefile | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(COMPARE_CFLAGS) -DPROC_COMMON=$(PROC_COMMON) -Wl,-T,user/user.ld -o $@ $<
+$(BUILD)/cmpfsext.elf: $(COMPARE_ROOT)/guest/cmp_fs_ext.c user/memory.ld Makefile | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(COMPARE_CFLAGS) -Wl,-T,user/memory.ld -o $@ $<
+
+USER_APPS := diskhello.elf shell.elf memory.elf counter.elf $(COMPARE_APPS)
+$(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS)) Makefile
 	tar --format=ustar -cf $@ -C $(BUILD) $(USER_APPS)
 
 QEMU_ARGS += -global virtio-mmio.force-legacy=false -drive if=none,format=raw,readonly=on,id=bootvol,file=$(BUILD)/boot.tar -device virtio-blk-device,drive=bootvol
@@ -89,3 +121,9 @@ clean:
 help:
 	@printf '%s\n' 'make         编译内核' 'make run     编译并启动 QEMU（输入 halt 退出）' 'make test    编译并运行自动测试' 'make debug   启动 QEMU 等待调试器' 'make gdb     连接调试器' 'make disasm  生成反汇编' 'make clean   清理构建产物' 'make V=1     显示完整编译命令'
 -include $(OBJECTS:.o=.d)
+
+.PHONY: build-compare-all test-compare-all
+build-compare-all:
+	$(MAKE) BUILD=build-compare COMPARE_RAW=1 all
+test-compare-all: build-compare-all
+	$(PYTHON) -u $(COMPARE_ROOT)/host/compare_all.py --qemu "$(QEMU)" --target main=build-compare/kernel.elf --repeat "$(TEST_REPEAT)"

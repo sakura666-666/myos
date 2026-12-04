@@ -1,3 +1,6 @@
+#ifdef EASTOS_COMPARE_RAW
+#include <drivers/block/compare_disk.h>
+#endif
 #include <console/monitor.h>
 #include <kernel/config.h>
 #include <console/console.h>
@@ -27,6 +30,10 @@ static void execute(const char *line) {
         printk("free pages=%lu, page size=%lu, managed start=%p\n",
                page_free_count(), PAGE_SIZE, (void *)page_managed_begin());
     else if (!strcmp(line, "test")) selftest_run();
+#ifdef EASTOS_COMPARE_RAW
+    else if (strlen(line) > 8 && !memcmp(line, "cmpdisk ", 8))
+        compare_disk_benchmark(line + 8);
+#endif
     else if (!strcmp(line, "trap")) { arch_breakpoint(); printk("[trap] returned to monitor\n"); }
     else if (!strcmp(line, "halt")) { printk("[power] shutdown\n"); platform_shutdown(); }
     else if (*line) printk("unknown command: %s (try help)\n", line);
