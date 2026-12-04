@@ -7,6 +7,7 @@ import os
 import queue
 import re
 import subprocess
+from statistics import median
 import threading
 import time
 from pathlib import Path
@@ -29,27 +30,38 @@ class Report:
             self.active = None
 
     def show(self):
-        headings = ('一、启动冒烟测试', '二、功能正确性测试', '三、边界、异常与回归测试')
+        headings = ('一、启动冒烟测试（Boot Smoke Test）',
+                    '二、功能正确性测试（Functional Correctness）',
+                    '三、边界、异常与回归测试（Boundary, Error Handling and Regression）')
         for heading, cases in zip(headings, self.sections):
             print(f'\n{heading}')
             if not cases:
-                print('  [未执行]')
+                print('  [未执行 / NOT RUN]')
             for boot, label, error in cases:
-                mark = '通过' if error is None else '失败'
+                mark = '通过 / PASS' if error is None else '失败 / FAIL'
                 cycle = f'第 {boot} 轮' if boot else '独立冒烟'
                 print(f'  [{mark}] {cycle}：{label}')
                 if error is not None:
                     print(f'         {error}')
-        print('\n四、性能基准测试')
-        print('  配置：QEMU virt，单核，128 MiB RAM；以下仅为当前版本回归计数。')
+        print('\n四、性能基准测试（Performance Benchmark）')
+        print('  配置：QEMU virt，单核，128 MiB RAM。')
+        print('  耗时：宿主机单调时钟，从提交串口换行到收到程序退出标记；')
+        print('        不含逐字输入、编译和启动，含程序装载与串口回传，非纯内核耗时。')
         if not self.metrics:
             print('  [未采集] 尚无通过校验的换页计数。')
-        for boot, program, counts in self.metrics:
-            print(f'  第 {boot} 轮 {program}：缺页 {counts["faults"]} 次，'
+        samples = {}
+        for boot, program, counts, elapsed_ms in self.metrics:
+            samples.setdefault(program, []).append(elapsed_ms)
+            print(f'  第 {boot} 轮 {program}：耗时 {elapsed_ms:.3f} ms，缺页 {counts["faults"]} 次，'
                   f'换入 {counts["page_ins"]} 页，脏页写回 {counts["dirty_outs"]} 页，'
                   f'换页磁盘请求 {counts["swap_requests"]} 次，'
                   f'成组换入 {counts["groups"]} 次，回退 {counts["group_fallbacks"]} 次')
-        print('  [未比较] 本次没有运行 main 基线，也未计时；不能据此判断提速。')
+        for program, times in samples.items():
+            if len(times) >= 2:
+                print(f'  {program}：耗时中位数 {median(times):.3f} ms（n={len(times)}）')
+            else:
+                print(f'  {program}：仅有一个有效样本，不汇报中位数。')
+        print('  [未比较 / NO BASELINE] 本次只测当前版本，不能据此判断相对 main 的提速。')
         for boot, title, log in self.logs:
             cycle = f'第 {boot} 轮' if boot else '独立冒烟'
             print(f'\n--- {cycle} QEMU {title} ---')
@@ -80,7 +92,7 @@ def run_boot(args, data_disk, expected_counter, report, *, smoke_only=False):
     def step(section, label):
         report.start(section, 0 if smoke_only else expected_counter, label)
 
-    step(0, 'QEMU 启动成功并进入 EastOS 控制台')
+    step(0, 'QEMU 启动成功并进入 EastOS 控制台 | Boot reaches the EastOS console')
     command = [args.qemu, '-machine', 'virt', '-m', '128M', '-smp', '1',
                '-bios', 'none', '-kernel', str(Path(args.kernel).resolve()),
                '-display', 'none', '-serial', 'stdio', '-monitor', 'none', '-no-reboot']
@@ -133,10 +145,15 @@ def run_boot(args, data_disk, expected_counter, report, *, smoke_only=False):
             output.extend(chunk)
     def send(command):
         # 轮询串口按人工输入节奏发送，避免宿主平台 stdio 后端突发输入丢字节。
-        for byte in command.encode() + b'\n':
+        for byte in command.encode():
             proc.stdin.write(bytes([byte]))
             proc.stdin.flush()
             time.sleep(0.02)
+        # 换行触发执行；在提交前取时间，避免漏算快速完成的命令。
+        submitted_ns = time.perf_counter_ns()
+        proc.stdin.write(b'\n')
+        proc.stdin.flush()
+        return submitted_ns
     def shutdown():
         send('halt')
         expect('[power] shutdown')
@@ -148,11 +165,11 @@ def run_boot(args, data_disk, expected_counter, report, *, smoke_only=False):
     try:
         if smoke_only:
             expect('eastos> ')
-            step(0, '执行 info，核对内核特性并返回控制台')
+            step(0, '执行 info，核对内核特性并返回控制台 | Kernel capability probe returns to the console')
             send('info')
             expect('paging=Sv39; user=ELF; scheduler=round-robin; replacement=Clock; filesystem=disk')
             expect('eastos> ')
-            step(0, '执行 halt，核对关机标记与 QEMU 退出码 0')
+            step(0, '执行 halt，核对关机标记与 QEMU 退出码 0 | Graceful shutdown with QEMU exit status 0')
             shutdown()
             report.finish()
             if args.verbose:
@@ -165,25 +182,26 @@ def run_boot(args, data_disk, expected_counter, report, *, smoke_only=False):
         expect('[test] PASS: 64 KiB blocks, packing, reuse')
         expect('[test] PASS: pages, zero-fill, reuse, memory/string helpers')
         expect('eastos> ')
-        step(1, '从磁盘装载 ELF，核对输出和退出码')
+        step(1, '从磁盘装载 ELF，核对输出和退出码 | Disk-backed ELF load: output and exit status validated')
         send('run diskhello.elf')
         expect('hello from ELF')
         expect('[run] result=7')
         expect('eastos> ')
         for program in ('memory.elf', 'memseq.elf'):
-            step(1, f'{program} 返回预期值 37，换页和成组 I/O 计数一致')
+            step(1, f'{program} 返回预期值 37，换页和成组 I/O 计数一致 | {program}: expected exit status 37 and paging I/O invariants verified')
             start = len(output)
-            send(f'run {program}')
+            submitted_ns = send(f'run {program}')
             expect('[run] result=37')
+            elapsed_ms = (time.perf_counter_ns() - submitted_ns) / 1_000_000
             counts = check_paging(program, output[start:cursor].decode('ascii', errors='replace'))
             expect('eastos> ')
-            report.metrics.append((expected_counter, program, counts))
-        step(2 if expected_counter == 2 else 1, '重启后从同一数据盘读回计数（预期 2）' if expected_counter == 2
-             else '首次使用临时数据盘建立计数（预期 1）')
+            report.metrics.append((expected_counter, program, counts, elapsed_ms))
+        step(2 if expected_counter == 2 else 1, '重启后从同一数据盘读回计数（预期 2） | Persistent counter survives reboot (expected: 2)' if expected_counter == 2
+             else '首次使用临时数据盘建立计数（预期 1） | Persistent counter initialized on a fresh image (expected: 1)')
         send('run counter.elf')
         expect(f'[run] result={expected_counter}')
         expect('eastos> ')
-        step(1, 'Shell 能列出文件、启动 ELF 并返回控制台')
+        step(1, 'Shell 能列出文件、启动 ELF 并返回控制台 | User shell lists files, launches an ELF, and returns to the console')
         send('run shell.elf')
         expect('sh> ')
         send('ls')
@@ -195,7 +213,7 @@ def run_boot(args, data_disk, expected_counter, report, *, smoke_only=False):
         send('exit')
         expect('[run] result=0')
         expect('eastos> ')
-        step(1, '控制台的 hello、info 和内核自检都能正常运行')
+        step(1, '控制台的 hello、info 和内核自检都能正常运行 | Console commands and kernel self-tests complete')
         send('run hello')
         expect('hello EastOS')
         expect('[run] exit=0')
@@ -210,20 +228,20 @@ def run_boot(args, data_disk, expected_counter, report, *, smoke_only=False):
         expect('[test] PASS: 64 KiB blocks, packing, reuse')
         expect('[test] PASS: pages, zero-fill, reuse, memory/string helpers')
         expect('eastos> ')
-        step(2, '截断的 ELF 返回 -22，控制台仍可用')
+        step(2, '截断的 ELF 返回 -22，控制台仍可用 | Truncated ELF rejected with -EINVAL; console remains responsive')
         send('run short.elf')
         expect('[run] result=-22')
         expect('eastos> ')
-        step(2, '不存在的 ELF 返回 -2，控制台仍可用')
+        step(2, '不存在的 ELF 返回 -2，控制台仍可用 | Missing ELF rejected with -ENOENT; console remains responsive')
         send('run missing.elf')
         expect('[run] result=-2')
         expect('eastos> ')
-        step(2, '触发断点异常后返回控制台')
+        step(2, '触发断点异常后返回控制台 | Breakpoint trap returns control to the monitor')
         send('trap')
         expect('[trap] breakpoint recovered')
         expect('[trap] returned to monitor')
         expect('eastos> ')
-        step(2, '异常与持久化检查后仍能正常关机')
+        step(2, '异常与持久化检查后仍能正常关机 | Graceful shutdown after robustness and persistence checks')
         shutdown()
         report.finish()
         if args.verbose:
@@ -254,7 +272,7 @@ def main():
     args = parser.parse_args()
     report = Report()
     try:
-        report.start(0, 0, '准备内核和临时数据盘')
+        report.start(0, 0, '准备内核和临时数据盘 | Prepare the kernel image and temporary disks')
         if not Path(args.kernel).is_file():
             raise FileNotFoundError('找不到内核 ELF，请先在项目目录编译。')
         with tempfile.TemporaryDirectory() as directory:
@@ -269,10 +287,10 @@ def main():
     except Exception as error:
         report.finish(str(error))
         report.show()
-        print('\n测试结果：失败。后续未到达的检查没有计为通过。')
+        print('\n测试结果：失败。后续未到达的检查没有计为通过。 | FAIL: unreached checks were not counted as passed.')
         return 1
     report.show()
-    print('\n测试结果：独立冒烟通过，两轮 QEMU 功能与回归测试通过。')
+    print('\n测试结果：独立冒烟通过，两轮 QEMU 功能与回归测试通过。 | PASS: boot smoke and both regression runs passed.')
     return 0
 
 
