@@ -127,3 +127,14 @@ int swap_zero_range(u64 sector, unsigned bytes) {
     memset(dev->data, 0, bytes);
     return transfer(sector, dev->data, true, bytes);
 }
+
+#ifdef EASTOS_COMPARE_RAW
+#include <drivers/block/compare_disk.h>
+int compare_disk_capacity(u64 *out) {
+    if (!out) return -K_EINVAL;
+    dev = &devices[1];
+    if (dev->failed || (!dev->regs && attach()) || dev->readonly) return -K_EINVAL;
+    *out = dev->capacity;
+    return 0;
+}
+#endif
