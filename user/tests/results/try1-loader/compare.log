@@ -1,0 +1,128 @@
+逐轮 CSV：user/tests/results/try1-loader/rounds.csv
+[进行中] 1/6 try1 process: run proccommon.elf
+[通过] try1 run proccommon.elf
+[进行中] 1/6 prev process: run proccommon.elf
+[通过] prev run proccommon.elf
+[进行中] 1/6 opt process: run proccommon.elf
+[通过] opt run proccommon.elf
+[进行中] 1/6 try1 filesystem: run cmpfs.elf
+[通过] try1 run cmpfs.elf
+[进行中] 1/6 prev filesystem: run cmpfs.elf
+[通过] prev run cmpfs.elf
+[进行中] 1/6 opt filesystem: run cmpfs.elf
+[通过] opt run cmpfs.elf
+[进行中] 1/6 try1 filesystem: run cmpfsext.elf
+[通过] try1 run cmpfsext.elf
+[进行中] 1/6 prev filesystem: run cmpfsext.elf
+[通过] prev run cmpfsext.elf
+[进行中] 1/6 opt filesystem: run cmpfsext.elf
+[通过] opt run cmpfsext.elf
+[进行中] 2/6 prev process: run proccommon.elf
+[通过] prev run proccommon.elf
+[进行中] 2/6 opt process: run proccommon.elf
+[通过] opt run proccommon.elf
+[进行中] 2/6 try1 process: run proccommon.elf
+[通过] try1 run proccommon.elf
+[进行中] 2/6 prev filesystem: run cmpfsext.elf
+[通过] prev run cmpfsext.elf
+[进行中] 2/6 opt filesystem: run cmpfsext.elf
+[通过] opt run cmpfsext.elf
+[进行中] 2/6 try1 filesystem: run cmpfsext.elf
+[通过] try1 run cmpfsext.elf
+[进行中] 2/6 prev filesystem: run cmpfs.elf
+[通过] prev run cmpfs.elf
+[进行中] 2/6 opt filesystem: run cmpfs.elf
+[通过] opt run cmpfs.elf
+[进行中] 2/6 try1 filesystem: run cmpfs.elf
+[通过] try1 run cmpfs.elf
+[进行中] 3/6 opt process: run proccommon.elf
+[通过] opt run proccommon.elf
+[进行中] 3/6 try1 process: run proccommon.elf
+[通过] try1 run proccommon.elf
+[进行中] 3/6 prev process: run proccommon.elf
+[通过] prev run proccommon.elf
+[进行中] 3/6 opt filesystem: run cmpfs.elf
+[通过] opt run cmpfs.elf
+[进行中] 3/6 try1 filesystem: run cmpfs.elf
+[通过] try1 run cmpfs.elf
+[进行中] 3/6 prev filesystem: run cmpfs.elf
+[通过] prev run cmpfs.elf
+[进行中] 3/6 opt filesystem: run cmpfsext.elf
+[通过] opt run cmpfsext.elf
+[进行中] 3/6 try1 filesystem: run cmpfsext.elf
+[通过] try1 run cmpfsext.elf
+[进行中] 3/6 prev filesystem: run cmpfsext.elf
+[通过] prev run cmpfsext.elf
+[进行中] 4/6 try1 process: run proccommon.elf
+[通过] try1 run proccommon.elf
+[进行中] 4/6 prev process: run proccommon.elf
+[通过] prev run proccommon.elf
+[进行中] 4/6 opt process: run proccommon.elf
+[通过] opt run proccommon.elf
+[进行中] 4/6 try1 filesystem: run cmpfsext.elf
+[通过] try1 run cmpfsext.elf
+[进行中] 4/6 prev filesystem: run cmpfsext.elf
+[通过] prev run cmpfsext.elf
+[进行中] 4/6 opt filesystem: run cmpfsext.elf
+[通过] opt run cmpfsext.elf
+[进行中] 4/6 try1 filesystem: run cmpfs.elf
+[通过] try1 run cmpfs.elf
+[进行中] 4/6 prev filesystem: run cmpfs.elf
+[通过] prev run cmpfs.elf
+[进行中] 4/6 opt filesystem: run cmpfs.elf
+[通过] opt run cmpfs.elf
+[进行中] 5/6 prev process: run proccommon.elf
+[通过] prev run proccommon.elf
+[进行中] 5/6 opt process: run proccommon.elf
+[通过] opt run proccommon.elf
+[进行中] 5/6 try1 process: run proccommon.elf
+[通过] try1 run proccommon.elf
+[进行中] 5/6 prev filesystem: run cmpfs.elf
+[通过] prev run cmpfs.elf
+[进行中] 5/6 opt filesystem: run cmpfs.elf
+[通过] opt run cmpfs.elf
+[进行中] 5/6 try1 filesystem: run cmpfs.elf
+[通过] try1 run cmpfs.elf
+[进行中] 5/6 prev filesystem: run cmpfsext.elf
+[通过] prev run cmpfsext.elf
+[进行中] 5/6 opt filesystem: run cmpfsext.elf
+[通过] opt run cmpfsext.elf
+[进行中] 5/6 try1 filesystem: run cmpfsext.elf
+[通过] try1 run cmpfsext.elf
+[进行中] 6/6 opt process: run proccommon.elf
+[通过] opt run proccommon.elf
+[进行中] 6/6 try1 process: run proccommon.elf
+[通过] try1 run proccommon.elf
+[进行中] 6/6 prev process: run proccommon.elf
+[通过] prev run proccommon.elf
+[进行中] 6/6 opt filesystem: run cmpfsext.elf
+[通过] opt run cmpfsext.elf
+[进行中] 6/6 try1 filesystem: run cmpfsext.elf
+[通过] try1 run cmpfsext.elf
+[进行中] 6/6 prev filesystem: run cmpfsext.elf
+[通过] prev run cmpfsext.elf
+[进行中] 6/6 opt filesystem: run cmpfs.elf
+[通过] opt run cmpfs.elf
+[进行中] 6/6 try1 filesystem: run cmpfs.elf
+[通过] try1 run cmpfs.elf
+[进行中] 6/6 prev filesystem: run cmpfs.elf
+[通过] prev run cmpfs.elf
+process proc_batch1 try1=7.166, prev=7.606, opt=3.438
+process proc_spawn1 try1=832.275, prev=886.681, opt=360.219
+process proc_wait1 try1=49.812, prev=50.056, opt=50.481
+process proc_batch3 try1=18.766, prev=18.198, opt=7.019
+process proc_spawn3 try1=746.940, prev=722.594, opt=256.525
+process proc_wait3 try1=33.896, prev=34.327, opt=37.160
+process proc_batch7 try1=41.477, prev=42.533, opt=15.036
+process proc_spawn7 try1=712.390, prev=728.508, opt=235.512
+process proc_wait7 try1=28.595, prev=28.591, opt=32.806
+process proc_yield try1=10.635, prev=10.414, opt=6.829
+process proc_cpu try1=138.098, prev=136.803, opt=122.738
+process proc_pressure try1=47.014, prev=45.088, opt=40.770
+process proc_recovery try1=2.077, prev=1.892, opt=1.464
+filesystem fs_write try1=340.461, prev=223.188, opt=206.524
+filesystem fs_read try1=3.825, prev=3.887, opt=3.712
+filesystem fs_create try1=1066.142, prev=1469.081, opt=1430.762
+filesystem fs_openhit try1=170411.795, prev=168237.681, opt=170530.896
+filesystem fs_openmiss try1=159385.753, prev=158372.619, opt=160865.831
+filesystem fs_mixed try1=5740.539, prev=8423.569, opt=8261.533
