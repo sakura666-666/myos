@@ -7,14 +7,21 @@ import tempfile
 import time
 
 DISK_BYTES = 16 * 1024 * 1024
+BENCH_DISK_BYTES = 64 * 1024 * 1024
+BENCH_SIGNATURE_OFFSET = 65535 * 512
+BENCH_SIGNATURE = b'EASTOS-DISKBENCH-SCRATCH-V1'.ljust(512, b'\0')
 
 
-def run_command(qemu, kernel, monitor_command, parse, *, timeout=30):
+def run_command(qemu, kernel, monitor_command, parse, *, timeout=30, disk_bench=False):
     boot = kernel.with_name('boot.tar')
     with tempfile.TemporaryDirectory() as directory:
         disk = Path(directory) / 'data.img'
-        with disk.open('wb') as stream:
-            stream.truncate(DISK_BYTES)
+        with disk.open('xb') as stream:
+            stream.truncate(BENCH_DISK_BYTES if disk_bench else DISK_BYTES)
+            if disk_bench:
+                # opt-in marker above the file system and swap, just below the test region
+                stream.seek(BENCH_SIGNATURE_OFFSET)
+                stream.write(BENCH_SIGNATURE)
         command = [
             qemu, '-machine', 'virt', '-m', '128M', '-smp', '1',
             '-bios', 'none', '-kernel', str(kernel), '-display', 'none',

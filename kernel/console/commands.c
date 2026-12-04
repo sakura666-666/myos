@@ -12,12 +12,13 @@
 #include <mm/mem_bench.h>
 #include <mm/vm.h>
 #include <proc/proc_profile.h>
+#include <drivers/block/disk_bench.h>
 #include <platform/power.h>
 #include <lib/string.h>
 /* 把串口输入的一条完整命令分派给对应子系统。 */
 static void execute(const char *line) {
     if (!strcmp(line, "help"))
-        printk("help info mem test trap run <hello|file.elf> schedbench <cpu|blocking> membench <alloc|mixed|sequential> procbench <file.elf> memreclaim memobserve <file.elf> memobserve-single <file.elf> halt\n");
+        printk("help info mem test trap run <hello|file.elf> schedbench <cpu|blocking> membench <alloc|mixed|sequential> procbench <file.elf> memreclaim memobserve <file.elf> memobserve-single <file.elf> diskbench <seq|rand4|rand8|mixed|soak> halt\n");
     else if (!strcmp(line, "run hello")) {
         i64 status = user_run_hello();
         printk("[run] exit=%ld\n", status);
@@ -44,6 +45,8 @@ static void execute(const char *line) {
         user_mem_observe(line + 11, false);
     else if (strlen(line) > 18 && !memcmp(line, "memobserve-single ", 18))
         user_mem_observe(line + 18, true);
+    else if (strlen(line) > 10 && !memcmp(line, "diskbench ", 10))
+        disk_benchmark(line + 10);
     else if (!strcmp(line, "trap")) { arch_breakpoint(); printk("[trap] returned to monitor\n"); }
     else if (!strcmp(line, "halt")) { printk("[power] shutdown\n"); platform_shutdown(); }
     else if (*line) printk("unknown command: %s (try help)\n", line);
