@@ -113,3 +113,14 @@ int block_write(u64 sector, const void *buf) {
 int data_write_many(u64 sector, const void *buf, unsigned sectors) {
     dev=&devices[1]; return transfer(sector,(void *)buf,true,sectors);
 }
+
+#ifdef EASTOS_COMPARE_RAW
+#include <drivers/block/compare_disk.h>
+int compare_disk_capacity(u64 *out) {
+    if (!out) return -K_EINVAL;
+    dev = &devices[1];
+    if (dev->failed || (!dev->regs && attach()) || dev->readonly) return -K_EINVAL;
+    *out = dev->capacity;
+    return 0;
+}
+#endif
