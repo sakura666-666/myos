@@ -1,3 +1,4 @@
+#include <drivers/block/disk_bench.h>
 /* 驱动 VirtIO 块设备，向程序装载、换页和文件存储提供扇区访问。 */
 
 /* Modern virtio-mmio, split queue, single outstanding request on hart 0. */
@@ -138,3 +139,32 @@ int compare_disk_capacity(u64 *out) {
     return 0;
 }
 #endif
+
+/* Test-only raw I/O: both exact capacity and a separate scratch signature are mandatory. */
+static bool diskbench_scratch_active;
+int diskbench_open_scratch(void) {
+    static const u8 marker[512] = "EASTOS-DISKBENCH-SCRATCH-V1";
+    u8 readback[512];
+    diskbench_scratch_active = false;
+    dev = &devices[1];
+    if (dev->failed) return -K_EINVAL;
+    if (!dev->regs) {
+        int rc = attach();
+        if (rc) return rc;
+    }
+    if (dev->readonly || dev->capacity != DISKBENCH_CAPACITY) return -K_EINVAL;
+    int rc = transfer(DISKBENCH_FIRST - 1, readback, false, sizeof(readback));
+    if (rc || memcmp(readback, marker, sizeof(marker))) return -K_EINVAL;
+    diskbench_scratch_active = true;
+    return 0;
+}
+
+int diskbench_scratch_io(u64 sector, void *buf, unsigned bytes, bool write) {
+    dev = &devices[1];
+    if (!diskbench_scratch_active || !bytes || bytes % 512 || bytes > sizeof(dev->data) ||
+        sector < DISKBENCH_FIRST || sector >= DISKBENCH_CAPACITY ||
+        bytes / 512 > DISKBENCH_CAPACITY - sector) return -K_EINVAL;
+    return transfer(sector, buf, write, bytes);
+}
+
+void diskbench_close_scratch(void) { diskbench_scratch_active = false; }
