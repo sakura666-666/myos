@@ -24,7 +24,11 @@ struct user_task {
     usize data_size;
     unsigned slot, hand;
     unsigned last_fault_page, sequential_faults;
-    struct { u8 *frame; unsigned page; } resident[USER_RESIDENT_PAGES];
+    struct { u8 *frame; unsigned page; bool speculative; } resident[USER_RESIDENT_PAGES];
+    struct mem_observation {
+        u64 faults, read_req, read_bytes, prefetched, useful, wasted;
+    } observation;
+    bool owns_backing;
     u8 *owned_text;
     bool input_wait;
     unsigned parent, waiting;
@@ -39,6 +43,9 @@ bool prepare_task(struct user_task *t, const u8 *text);
 bool handle_data_fault(struct user_task *t, uptr addr);
 u8 *data_page(struct user_task *t,uptr addr);
 void release_task(struct user_task *t);
+void claim_task_backing(struct user_task *t);
+i64 mem_observe_mark(struct user_task *t, u64 tag);
+i64 mem_check_residency(const struct user_task *t, uptr address);
 void select_kernel_table(void);
 struct sched_sample {
     u64 arrival, first_dispatch, ready_since, waiting, finish;

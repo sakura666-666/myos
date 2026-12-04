@@ -14,6 +14,7 @@ QEMU ?= qemu-system-riscv64
 PYTHON ?= python3
 TEST_ROOT := user/tests
 TEST_REPEAT ?= 5
+TEST_ARGS = --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf" --repeat "$(TEST_REPEAT)"
 GDB ?= gdb-multiarch
 GDB_PORT ?= 12345
 GDB_BIND ?= 127.0.0.1
@@ -34,7 +35,7 @@ OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(SOURCES_C)) $(patsubst %.S,$(BUILD)/%.o
 QEMU_ARGS := -machine virt -m 128M -smp 1 -bios none -kernel $(BUILD)/kernel.elf \
 -display none -serial stdio -monitor none -no-reboot
 
-.PHONY: all check-tools run test test-perf test-sched debug gdb clean disasm help
+.PHONY: all check-tools run test test-mem debug gdb clean disasm help
 all: $(BUILD)/kernel.elf $(BUILD)/boot.tar
 	@printf "内核已就绪：%s\n" "$<"
 
@@ -69,8 +70,36 @@ $(BUILD)/memory.elf $(BUILD)/memseq.elf: $(TEST_ROOT)/guest/memory.c user/memory
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) $(MEMORY_FLAGS) -O2 -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o $@ $<
 
-USER_APPS := diskhello.elf shell.elf memory.elf memseq.elf counter.elf
-$(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS))
+MEMTEST_CFLAGS := -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 \
+-fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld
+$(BUILD)/memory-full.elf: $(TEST_ROOT)/guest/memreg.c user/memory.ld Makefile | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(MEMTEST_CFLAGS) -o $@ $<
+$(BUILD)/memory-dirty.elf: $(TEST_ROOT)/guest/memreg.c user/memory.ld Makefile | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) -DMEMREG_DIRTY $(MEMTEST_CFLAGS) -o $@ $<
+$(BUILD)/membhot.elf: $(TEST_ROOT)/guest/mem_perf.c user/memory.ld Makefile | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) -DMEM_PERF_CASE=0 $(MEMTEST_CFLAGS) -o $@ $<
+$(BUILD)/membadj.elf: $(TEST_ROOT)/guest/mem_perf.c user/memory.ld Makefile | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) -DMEM_PERF_CASE=1 $(MEMTEST_CFLAGS) -o $@ $<
+$(BUILD)/membskip.elf: $(TEST_ROOT)/guest/mem_perf.c user/memory.ld Makefile | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) -DMEM_PERF_CASE=2 $(MEMTEST_CFLAGS) -o $@ $<
+$(BUILD)/membsolo.elf: $(TEST_ROOT)/guest/mem_perf.c user/memory.ld Makefile | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) -DMEM_PERF_CASE=3 $(MEMTEST_CFLAGS) -o $@ $<
+$(BUILD)/membmix.elf: $(TEST_ROOT)/guest/mem_perf.c user/memory.ld Makefile | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) -DMEM_PERF_CASE=4 $(MEMTEST_CFLAGS) -o $@ $<
+$(BUILD)/membscan.elf: $(TEST_ROOT)/guest/mem_perf.c user/memory.ld Makefile | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) -DMEM_PERF_CASE=5 $(MEMTEST_CFLAGS) -o $@ $<
+
+USER_APPS := diskhello.elf shell.elf memory.elf memseq.elf counter.elf \
+memory-full.elf memory-dirty.elf membhot.elf membadj.elf membskip.elf membsolo.elf membmix.elf membscan.elf
+$(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS)) Makefile
 	tar --format=ustar -cf $@ -C $(BUILD) $(USER_APPS)
 
 QEMU_ARGS += -global virtio-mmio.force-legacy=false -drive if=none,format=raw,readonly=on,id=bootvol,file=$(BUILD)/boot.tar -device virtio-blk-device,drive=bootvol
@@ -85,12 +114,28 @@ QEMU_ARGS += -drive if=none,id=eastdata,file=$(DATA_DISK),format=raw,cache=write
 
 run: all
 	$(QEMU) $(QEMU_ARGS)
+# 保留各套件自身的正确性门槛；单套失败不吞掉其余套件的诊断结果。
+define run_memory_tests
+status=0; \
+$(PYTHON) -u $(TEST_ROOT)/host/mem_bench.py $(TEST_ARGS) || status=1; \
+$(PYTHON) -u $(TEST_ROOT)/host/mem_strategies.py $(TEST_ARGS) || status=1; \
+test "$$status" -eq 0
+endef
 test: all
-	$(PYTHON) -u $(TEST_ROOT)/host/smoke.py --qemu $(QEMU) --kernel $(BUILD)/kernel.elf
-test-perf: all
-	$(PYTHON) -u $(TEST_ROOT)/host/smoke.py --qemu $(QEMU) --kernel $(BUILD)/kernel.elf --performance --repeat $(TEST_REPEAT)
-test-sched: all
-	$(PYTHON) -u $(TEST_ROOT)/host/sched_bench.py --qemu $(QEMU) --kernel $(BUILD)/kernel.elf --repeat $(TEST_REPEAT)
+	@status=0; \
+	printf '\n[1/4] 启动、功能回归与换页性能\n'; \
+	$(PYTHON) -u $(TEST_ROOT)/host/smoke.py $(TEST_ARGS) --performance || status=1; \
+	printf '\n[2/4] 内存正确性与边界回归\n'; \
+	$(PYTHON) -u $(TEST_ROOT)/host/mem_regress.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf" || status=1; \
+	printf '\n[3/4] 进程调度性能\n'; \
+	$(PYTHON) -u $(TEST_ROOT)/host/sched_bench.py $(TEST_ARGS) || status=1; \
+	printf '\n[4/4] 内存管理性能\n'; \
+	( $(run_memory_tests) ) || status=1; \
+	if [ "$$status" -eq 0 ]; then printf '\n[全套通过] 所有测试套件完成。\n'; \
+	else printf '\n[全套失败] 至少一个套件失败，请查看对应阶段。\n'; fi; \
+	exit $$status
+test-mem: all
+	@$(run_memory_tests)
 debug: all
 	$(QEMU) $(QEMU_ARGS) -S -gdb tcp:$(GDB_ENDPOINT)
 gdb:
@@ -101,5 +146,5 @@ disasm: all
 clean:
 	rm -rf -- $(BUILD)
 help:
-	@printf '%s\n' 'make         编译内核' 'make run     编译并启动 QEMU（输入 halt 退出）' 'make test    编译并运行自动回归测试' 'make test-perf  运行换页性能基准' 'make test-sched  运行调度微基准' 'make debug   启动 QEMU 等待调试器' 'make gdb     连接调试器' 'make disasm  生成反汇编' 'make clean   清理构建产物' 'make V=1     显示完整编译命令'
+	@printf '%s\n' 'make         编译内核' 'make run     编译并启动 QEMU（输入 halt 退出）' 'make test    编译并运行全部测试：功能与边界回归、换页、调度、内存' 'make test-mem  仅运行内存管理性能专项' 'make debug   启动 QEMU 等待调试器' 'make gdb     连接调试器' 'make disasm  生成反汇编' 'make clean   清理构建产物' 'make V=1     显示完整编译命令'
 -include $(OBJECTS:.o=.d)

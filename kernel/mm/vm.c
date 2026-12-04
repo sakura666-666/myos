@@ -9,6 +9,7 @@
 #include <lib/string.h>
 #include <mm/vm.h>
 #include <mm/page.h>
+#include <mm/mem_bench.h>
 #include <lib/panic.h>
 #include <platform/qemu_virt.h>
 
@@ -137,6 +138,95 @@ static struct paging_stats {
     unsigned already_mapped, insufficient_slots, block_unavailable, group_read_errors;
 } stats;
 
+/* 测试快照只在显式监视命令期间采集；串口输出移到所有任务退出后。 */
+#define MEM_OBSERVE_EVENTS 96
+static struct {
+    bool active, single_page_only, overflow;
+    unsigned count;
+    struct {
+        struct mem_observation value;
+        u64 tick, tag;
+        unsigned pid;
+        bool exit;
+    } events[MEM_OBSERVE_EVENTS];
+} mem_observe;
+
+static bool reclaim_active;
+static unsigned backing_owners, peak_backing_owners;
+
+static unsigned count_backing_owners(void) {
+    unsigned count = 0;
+    for (unsigned mask = backing_owners; mask; mask >>= 1) count += mask & 1U;
+    return count;
+}
+
+/* 磁盘按进程槽固定划分，不分配独立的交换槽来装一页。记录的是活动所有者。 */
+void claim_task_backing(struct user_task *t) {
+    KASSERT(t->slot < 8 && !t->owns_backing);
+    unsigned bit = 1U << t->slot;
+    KASSERT(!(backing_owners & bit));
+    backing_owners |= bit;
+    t->owns_backing = true;
+    if (reclaim_active) {
+        unsigned count = count_backing_owners();
+        if (count > peak_backing_owners) peak_backing_owners = count;
+    }
+}
+
+static void mem_observe_access(struct user_task *t, unsigned resident_index, u64 pte, bool leaving) {
+    if (!t->resident[resident_index].speculative) return;
+    if (pte & PTE_A) {
+        ++t->observation.useful;
+        t->resident[resident_index].speculative = false;
+    } else if (leaving) {
+        ++t->observation.wasted;
+        t->resident[resident_index].speculative = false;
+    }
+}
+
+static void mem_observe_scan(struct user_task *t, bool leaving) {
+    unsigned first = (USER_DATA_BASE >> 12) & 511;
+    if (!t->leaf) return;
+    for (unsigned i = 0; i < USER_RESIDENT_PAGES; ++i)
+        if (t->resident[i].frame && t->resident[i].speculative)
+            mem_observe_access(t, i, t->leaf[first + t->resident[i].page], leaving);
+}
+
+static i64 mem_observe_record(struct user_task *t, u64 tag, bool exit) {
+    u64 tick = mem_bench_tick();
+    mem_observe_scan(t, exit);
+    if (mem_observe.count == MEM_OBSERVE_EVENTS) {
+        mem_observe.overflow = true;
+        return -K_ENOSPC;
+    }
+    unsigned i = mem_observe.count++;
+    mem_observe.events[i].value = t->observation;
+    mem_observe.events[i].tick = tick;
+    mem_observe.events[i].tag = tag;
+    mem_observe.events[i].pid = t->pid;
+    mem_observe.events[i].exit = exit;
+    return 0;
+}
+
+i64 mem_observe_mark(struct user_task *t, u64 tag) {
+    if (!mem_observe.active || reclaim_active) return -K_ENOSYS;
+    return mem_observe_record(t, tag, false);
+}
+
+/* 只查询已有 PTE；绝不创建映射或改变 A/D。 */
+i64 mem_check_residency(const struct user_task *t, uptr addr) {
+    if (!mem_observe.active && !reclaim_active) return -K_ENOSYS;
+    if (addr < USER_DATA_BASE || addr - USER_DATA_BASE >= t->data_size) return -K_EINVAL;
+    return !(t->leaf[(addr >> 12) & 511] & PTE_V);
+}
+
+static void mem_observe_read(struct user_task *t, usize bytes) {
+    if (mem_observe.active) {
+        ++t->observation.read_req;
+        t->observation.read_bytes += bytes;
+    }
+}
+
 /* 各地址空间复用 ASID 0，写入新根后刷新旧翻译，再继续访问内存。 */
 void select_table(u64 *table) {
     ++stats.table_switches;
@@ -177,6 +267,7 @@ static bool read_page_group(struct user_task *t, unsigned page) {
         return false;
     }
     ++stats.swap_requests;
+    mem_observe_read(t, PAGE_BLOCK_SIZE);
     if (swap_read_block(SWAP_SECTOR(t->slot, page), block)) {
         ++stats.group_read_errors;
         page_free_block(block);
@@ -187,30 +278,70 @@ static bool read_page_group(struct user_task *t, unsigned page) {
         u8 *frame = block + j * PAGE_SIZE;
         t->resident[slots[j]].frame = frame;
         t->resident[slots[j]].page = page + j;
+        t->resident[slots[j]].speculative = mem_observe.active && j != 0;
         /* 预读页由硬件在实际访问时设置 A 位，Clock 仍能独立回收。 */
         t->leaf[first + page + j] = table_entry(frame) | PTE_R | PTE_W | PTE_U;
     }
+    if (mem_observe.active) t->observation.prefetched += GROUP_PAGES - 1;
     stats.page_ins += GROUP_PAGES;
     ++stats.groups;
     return true;
 }
 
 /* 只观察用户 CPU 发出的缺页，系统调用主动复制缓冲区时沿用单页路径。 */
-bool handle_data_fault(struct user_task *t, uptr addr) {
+/* 仅在显式运行内存基准时启用，不给普通缺页加计时读指令。 */
+static struct {
+    bool active, handling_fault;
+    struct mem_latency no_swap, with_swap;
+    unsigned failed, peak_pages, peak_pid;
+} mem_profile;
+
+static void mem_profile_resident(const struct user_task *t) {
+    unsigned live = 0;
+    for (unsigned i = 0; i < USER_RESIDENT_PAGES; ++i)
+        if (t->resident[i].frame) ++live;
+    if (live > mem_profile.peak_pages) {
+        mem_profile.peak_pages = live;
+        mem_profile.peak_pid = t->pid;
+    }
+}
+
+static bool resolve_data_fault(struct user_task *t, uptr addr) {
     ++stats.faults;
     if (addr < USER_DATA_BASE || addr - USER_DATA_BASE >= t->data_size) return false;
     unsigned page = (addr - USER_DATA_BASE) / PAGE_SIZE;
+    if (mem_observe.active) ++t->observation.faults;
     bool sequential = t->sequential_faults && page == t->last_fault_page + 1;
     bool group_candidate = sequential && t->sequential_faults >= SEQUENTIAL_THRESHOLD &&
                            page % GROUP_PAGES == 0 &&
                            (page + GROUP_PAGES) * PAGE_SIZE <= t->data_size;
     t->sequential_faults = sequential ? t->sequential_faults + 1 : 1;
     t->last_fault_page = page;
-    if (group_candidate) {
+    if (group_candidate && !mem_observe.single_page_only) {
         if (read_page_group(t, page)) return true;
         ++stats.group_fallbacks;
     }
     return data_page(t, addr) != NULL;
+}
+
+bool handle_data_fault(struct user_task *t, uptr addr) {
+    if (!mem_profile.active) return resolve_data_fault(t, addr);
+    unsigned requests = stats.swap_requests;
+    mem_profile.handling_fault = true;
+    u64 start = mem_bench_tick();
+    bool ok = resolve_data_fault(t, addr);
+    u64 end = mem_bench_tick();
+    mem_profile.handling_fault = false;
+
+    if (!ok) {
+        ++mem_profile.failed;
+        return false;
+    }
+    struct mem_latency *latency = stats.swap_requests == requests
+        ? &mem_profile.no_swap : &mem_profile.with_swap;
+    mem_latency_add(latency, end - start);
+    mem_profile_resident(t);
+    return true;
 }
 
 /* 先检查地址是否落在本进程数据段。命中直接返回物理页；缺页才进入 Clock 扫描。 */
@@ -227,6 +358,8 @@ u8 *data_page(struct user_task *t,uptr addr) {
             unsigned old=t->resident[i].page;
             u64 *victim=&t->leaf[first+old];
             /* A 位记录近期访问。第一次扫到时清位，再给它一次留在内存中的机会。 */
+            if (mem_observe.active && (*victim & PTE_A))
+                mem_observe_access(t, i, *victim, false);
             if (*victim&PTE_A) { *victim &= ~PTE_A; continue; }
             /* D 位表示页被写过。等整页写回成功，才能撤销映射并复用页框。 */
             if (*victim&PTE_D) {
@@ -234,12 +367,14 @@ u8 *data_page(struct user_task *t,uptr addr) {
                 if (swap_transfer_page(SWAP_SECTOR(t->slot,old), frame, true)) return NULL;
                 ++stats.dirty_outs;
             }
+            if (mem_observe.active) mem_observe_access(t, i, *victim, true);
             *victim=0;
         } else {
             frame=page_alloc(); if (!frame) return NULL;
             t->resident[i].frame=frame;
         }
         ++stats.swap_requests;
+        mem_observe_read(t, PAGE_SIZE);
         if (swap_transfer_page(SWAP_SECTOR(t->slot,page), frame, false)) {
             page_free(frame);
             t->resident[i].frame = NULL;
@@ -249,11 +384,20 @@ u8 *data_page(struct user_task *t,uptr addr) {
         ++stats.page_ins;
         t->resident[i].page=page;
         *pte=table_entry(frame)|PTE_R|PTE_W|PTE_U|PTE_A;
+        // 系统调用 copy-in/out 也可能直接建立数据映射。
+        if (mem_profile.active && !mem_profile.handling_fault) mem_profile_resident(t);
         return frame;
     }
 }
 /* 归还此任务持有的驻留页，避免后续复用任务槽时泄漏物理内存。 */
 void release_task(struct user_task *t) {
+    if (mem_observe.active && t->owns_backing) (void)mem_observe_record(t, 0, true);
+    if (t->owns_backing) {
+        unsigned bit = 1U << t->slot;
+        KASSERT(backing_owners & bit);
+        backing_owners &= ~bit;
+        t->owns_backing = false;
+    }
     for (unsigned i=0;i<USER_RESIDENT_PAGES;++i) if (t->resident[i].frame) page_free(t->resident[i].frame);
     if (t->table) page_free(t->table);
     if (t->middle) page_free(t->middle);
@@ -300,8 +444,9 @@ static void unload_embedded_image(struct image_pages *pages) {
 }
 
 /* 从装载器给出的入口和数据段长度构造首个任务，再交给调度器。 */
-static i64 run_loaded_image(struct image_pages pages, uptr entry, usize data_size) {
+static i64 run_loaded_image(struct image_pages pages, uptr entry, usize data_size, bool disk_backing) {
     struct user_task task = {.state = PROC_READY, .pid = 1, .stack = pages.stack, .data_size=data_size};
+    if (disk_backing) claim_task_backing(&task);
     task.ctx.regs.x[2] = USER_STACK + PAGE_SIZE;
     task.ctx.regs.sepc = entry;
     run_tasks(&task, 1, pages.text);
@@ -313,7 +458,7 @@ static i64 run_loaded_image(struct image_pages pages, uptr entry, usize data_siz
 i64 user_run_hello(void) {
     struct image_pages pages;
     load_embedded_image(&pages);
-    return run_loaded_image(pages, USER_TEXT,0);
+    return run_loaded_image(pages, USER_TEXT, 0, false);
 }
 
 /* 保存空闲页基线，装载 ELF 并启动任务，退出后核对回收数量。 */
@@ -329,14 +474,82 @@ i64 user_run_disk(const char *name) {
     pages.stack = page_alloc();
     if (!pages.stack) { page_free(pages.text); return -K_ENOMEM; }
     map_user_image(&pages);
-    i64 status=run_loaded_image(pages,entry,data_size);
-    KASSERT(page_free_count()==before);
+    i64 status=run_loaded_image(pages, entry, data_size, true);
+    if (!reclaim_active) KASSERT(page_free_count() == before);
     printk("[paging] faults=%u page_ins=%u dirty_outs=%u swap_requests=%u table_switches=%u groups=%u group_fallbacks=%u "
            "already_mapped=%u insufficient_slots=%u block_unavailable=%u group_read_errors=%u\n",
            stats.faults, stats.page_ins, stats.dirty_outs, stats.swap_requests, stats.table_switches,
            stats.groups, stats.group_fallbacks, stats.already_mapped, stats.insufficient_slots,
            stats.block_unavailable, stats.group_read_errors);
     return status;
+}
+
+void user_mem_observe(const char *name, bool single_page_only) {
+    mem_observe.count = 0;
+    mem_observe.overflow = false;
+    mem_observe.single_page_only = single_page_only;
+    mem_observe.active = true;
+    i64 status = user_run_disk(name);
+    mem_observe.active = false;
+    mem_observe.single_page_only = false;
+    for (unsigned i = 0; i < mem_observe.count; ++i) {
+        const struct mem_observation *v = &mem_observe.events[i].value;
+        unsigned pid = mem_observe.events[i].pid;
+        if (mem_observe.events[i].exit)
+            printk("[memobserve-exit] pid=%u prefetched=%lu useful=%lu wasted=%lu\n",
+                   pid, v->prefetched, v->useful, v->wasted);
+        else
+            printk("[memobserve] tag=%lu pid=%u tick=%lu faults=%lu read_req=%lu read_bytes=%lu "
+                   "prefetched=%lu useful=%lu wasted=%lu\n", mem_observe.events[i].tag, pid,
+                   mem_observe.events[i].tick, v->faults, v->read_req, v->read_bytes,
+                   v->prefetched, v->useful, v->wasted);
+    }
+    if (mem_observe.overflow) {
+        printk("[memobserve] FAIL: snapshot buffer overflow\n");
+        status = -K_ENOSPC;
+    }
+    printk("[memobserve] result=%ld\n", status);
+}
+
+void user_mem_reclaim_check(void) {
+    enum { RUNS = 4 };
+    reclaim_active = true;
+    bool ok = true;
+    for (unsigned n = 1; n <= RUNS; ++n) {
+        usize before = page_free_count();
+        unsigned slots_before = count_backing_owners();
+        peak_backing_owners = slots_before;
+        i64 result = user_run_disk("memory-full.elf");
+        usize after = page_free_count();
+        unsigned slots_after = count_backing_owners();
+        printk("[memreclaim-run] iteration=%u result=%ld free_before=%lu free_after=%lu slots_before=%u "
+               "slots_after=%u faults=%u\n", n, result, before, after, slots_before, slots_after, stats.faults);
+        if (result != 37 || before != after || slots_before != 0 || slots_after != 0 ||
+            peak_backing_owners == slots_before || !stats.faults) {
+            ok = false;
+            break;
+        }
+    }
+    reclaim_active = false;
+    printk("[memreclaim] %s runs=%u\n", ok ? "PASS" : "FAIL", RUNS);
+}
+
+void user_mem_fault_benchmark(const char *name) {
+    memset(&mem_profile, 0, sizeof(mem_profile));
+    mem_profile.active = true;
+    i64 status = user_run_disk(name);
+    mem_profile.active = false;
+    const struct mem_latency *m = &mem_profile.no_swap, *d = &mem_profile.with_swap;
+    printk("[membench-fault] class=no_swap n=%lu min=%lu max=%lu total=%lu\n",
+           m->count, m->min, m->max, m->total);
+    printk("[membench-fault] class=with_swap n=%lu min=%lu max=%lu total=%lu\n",
+           d->count, d->min, d->max, d->total);
+    printk("[membench-resident] peak_pages=%u pid=%u limit=%u\n",
+           mem_profile.peak_pages, mem_profile.peak_pid, USER_RESIDENT_PAGES);
+    bool ok = status == 37 && !mem_profile.failed && d->count &&
+              m->count + d->count == stats.faults;
+    printk("[membench] %s mode=faults result=%ld faults=%u failed=%u\n",
+           ok ? "PASS" : "FAIL", status, stats.faults, mem_profile.failed);
 }
 
 void user_selftest(void) {

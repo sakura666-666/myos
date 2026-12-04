@@ -95,6 +95,7 @@ static i64 spawn_disk(struct user_task *parent, const u8 *image, unsigned pid) {
         if (t->owned_text && t->stack && prepare_task(t,t->owned_text))
             rc = disk_load_elf(name,t->owned_text,USER_TEXT,&t->ctx.regs.sepc,i,&t->data_size);
         if (rc) { release_task(t); return rc; }
+        claim_task_backing(t);
         t->ctx.regs.x[2] = USER_STACK + PAGE_SIZE;
         __asm__ volatile("fence.i" ::: "memory");
         t->state = PROC_READY;
@@ -182,6 +183,8 @@ unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *te
                         else { t->waiting=child->pid; t->state=PROC_BLOCKED; }
                         continue;
                     }
+                    case SYS_MEM_OBSERVE: f->x[10]=mem_observe_mark(t,f->x[10]); continue;
+                    case SYS_MEM_RESIDENCY: f->x[10]=mem_check_residency(t,f->x[10]); continue;
                     case SYS_EXIT: t->status=(i64)f->x[10]; break;
                     default: f->x[10]=task_io(t,image); continue;
                     }

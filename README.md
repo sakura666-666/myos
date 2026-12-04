@@ -15,7 +15,7 @@ make test
 make run
 ~~~
 
-前三步分别检查工具、编译并执行自动回归。测试会启动两次 QEMU，看到两次 `SMOKE PASS` 和最后的 `PERSIST PASS`，表示启动和跨重启持久化检查通过。第四步留下交互式串口。在内核提示符输入以下命令，每行回车一次：
+前三步分别检查工具、编译并运行全套测试。`make test` 依次汇报启动／功能回归与换页性能、内存正确性与边界回归、调度性能、内存管理性能；全部通过才会显示 `[全套通过]`。只测内存管理性能（不跑三项内存正确性回归）可用 `make test-mem TEST_REPEAT=5`，详见 [内存测试说明](user/tests/README-memory.md)。第四步留下交互式串口。在内核提示符输入以下命令，每行回车一次：
 
 ~~~text
 run diskhello.elf
@@ -65,7 +65,7 @@ halt
 
 在监视器运行 run memory.elf。父进程启动两个相同的子程序，每个进程有独立的 Sv39 根页表，在相同地址读写全局变量和多页 BSS，最终返回 37。每进程可写段最多 64 KiB，Clock 将其限制在三个常驻 4 KiB 页，读写缺页时换入，淘汰脏页时写入交换区。代码和栈常驻。
 
-run shell.elf 进入用户态命令行。输入 ls、cat /文件名 或 ELF 文件名，exit 返回监视器。make test 用同一张临时数据盘启动两次 QEMU，验证 /counter 的内容跨启动保留。make run 默认数据盘在 build/east-data.img，make clean 会清理 build；可用 make run DATA_DISK=/绝对路径/east-data.img 单独保管数据。
+run shell.elf 进入用户态命令行。输入 ls、cat /文件名 或 ELF 文件名，exit 返回监视器。全套测试中的回归阶段会用同一张临时数据盘启动两次 QEMU，验证 /counter 的内容跨启动保留。make run 默认数据盘在 build/east-data.img，make clean 会清理 build；可用 make run DATA_DISK=/绝对路径/east-data.img 单独保管数据。
 
 ## 用户程序怎么读、怎么检查
 

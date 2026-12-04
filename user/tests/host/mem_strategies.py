@@ -1,0 +1,162 @@
+"""内存策略专项：冷热页、批量预读 A/B、跨进程干扰。"""
+import argparse
+import csv
+from datetime import datetime, timezone
+from pathlib import Path
+import re
+from statistics import median
+
+from qemu_session import run_command
+
+# 仅改变一个变量：同一访问序列，运行时启用／禁用批量换入。
+CASES = {
+    'hot': ('membhot.elf', True, (100, 101, 102, 103), '冷热页'),
+    'adj_batch': ('membadj.elf', True, (200, 201, 202), '相邻访问／批量'),
+    'adj_single': ('membadj.elf', False, (200, 201, 202), '相邻访问／单页'),
+    'skip_batch': ('membskip.elf', True, (200, 201, 202), '跳过邻页／批量'),
+    'skip_single': ('membskip.elf', False, (200, 201, 202), '跳过邻页／单页'),
+    'solo': ('membsolo.elf', True, (300, 301), '目标进程独跑'),
+    'mixed': ('membmix.elf', True, (300, 301, 400, 401, 402), '目标进程与扫描混跑'),
+}
+METRICS = ('tick', 'faults', 'read_req', 'read_bytes', 'prefetched', 'useful', 'wasted')
+MARK = re.compile(r'^\[memobserve\] tag=(\d+) pid=(\d+) ' +
+                  ' '.join(fr'{key}=(\d+)' for key in METRICS) + r'\r?$', re.MULTILINE)
+RESULT = re.compile(r'^\[memobserve\] result=(-?\d+)\r?$', re.MULTILINE)
+
+
+def parse(case, output):
+    expected = set(CASES[case][2])
+    records = MARK.findall(output)
+    if RESULT.findall(output) != ['37']:
+        raise ValueError('数据校验未通过或未正常退出')
+    if len(records) != len(expected) or {int(row[0]) for row in records} != expected:
+        raise ValueError('内存观测阶段缺失、重复或格式错误')
+    marks = {int(tag): dict(pid=int(pid), **dict(zip(METRICS, map(int, values))))
+             for tag, pid, *values in records}
+    for mark in marks.values():
+        if (mark['pid'] <= 0 or mark['useful'] + mark['wasted'] > mark['prefetched']
+                or mark['read_bytes'] < 4096 * mark['read_req']):
+            raise ValueError('进程、交换读取或邻页统计不一致')
+
+    def phase(name, first, last, touches):
+        a, b = marks[first], marks[last]
+        diff = {key: b[key] - a[key] for key in METRICS}
+        if a['pid'] != b['pid'] or min(diff.values()) < 0 or not diff['tick']:
+            raise ValueError(f'阶段 {name} 的进程、时钟或增量计数不一致')
+        return dict(phase=name, pid=b['pid'], touches=touches, **diff,
+                    elapsed_us=f"{diff['tick'] / 10:.1f}",
+                    pending_at_end=b['prefetched'] - b['useful'] - b['wasted'])
+
+    if case == 'hot':
+        rows = [phase('hot_before', 100, 101, 8), phase('cold_scan', 101, 102, 128),
+                phase('hot_after', 102, 103, 8)]
+        if rows[1]['faults'] == 0:
+            raise ValueError('冷扫描没有触发数据缺页')
+        return rows
+    if case.startswith(('adj_', 'skip_')):
+        rows = [phase('measure', 200, 201, 32), phase('drain', 201, 202, 64)]
+        if case.endswith('_single') and marks[202]['prefetched']:
+            raise ValueError('单页对照仍然发生了批量预读')
+        return rows
+    rows = [phase('victim', 300, 301, 512)]
+    if case == 'mixed':
+        a, b, c, d, e = (marks[k] for k in (300, 301, 400, 401, 402))
+        if (a['pid'] == c['pid'] or c['pid'] != d['pid'] or d['pid'] != e['pid']
+                or not (c['tick'] < d['tick'] < e['tick'] and a['tick'] < d['tick'] < b['tick'])):
+            raise ValueError('扫描进程中点不在目标进程的观测窗口内')
+        rows.append(phase('scanner', 400, 402, 512))
+        if not rows[1]['faults']:
+            raise ValueError('混跑扫描进程没有触发缺页')
+    return rows
+
+
+FIELDS = ('round', 'case', 'phase', 'pid', 'touches', *METRICS,
+          'elapsed_us', 'pending_at_end')
+PHASE = {
+    'hot_before': '扫描前访问热区', 'cold_scan': '连续扫描冷区',
+    'hot_after': '扫描后重访热区', 'measure': '32 次访问测量窗口',
+    'drain': '后续驱逐（不计入 A/B 耗时）', 'victim': '目标进程',
+    'scanner': '扫描进程',
+}
+
+
+def print_row(row):
+    print(f"    {PHASE[row['phase']]} PID {row['pid']}：{row['touches']} 次页访问，"
+          f"{row['faults']} 次缺页，交换读取 {row['read_req']} 请求／{row['read_bytes']} 字节，"
+          f"历时 {row['elapsed_us']} μs；邻页装入／使用／未用淘汰增量 "
+          f"{row['prefetched']}/{row['useful']}/{row['wasted']}，"
+          f"结束时仍待判定 {row['pending_at_end']} 页", flush=True)
+
+
+def show_pairs(results):
+    for key, title in [('adj', '相邻访问'), ('skip', '跳过邻页')]:
+        bat, drain = results[f'{key}_batch']
+        one = results[f'{key}_single'][0]
+        print(f"  {title}：批量相对单页，读取请求差 {bat['read_req'] - one['read_req']:+}，"
+              f"读取字节差 {bat['read_bytes'] - one['read_bytes']:+}；"
+              f"测量和驱逐合计使用／未用淘汰 "
+              f"{bat['useful'] + drain['useful']}/{bat['wasted'] + drain['wasted']} 页。", flush=True)
+        if not bat['prefetched']:
+            print('    本轮批量未触发，不能用这一轮判断预读收益。', flush=True)
+    solo = results['solo'][0]
+    mix = results['mixed'][0]
+    print(f"  混跑相对独跑，目标进程缺页差 {mix['faults'] - solo['faults']:+}，"
+          f"用时差 {(mix['tick'] - solo['tick']) / 10:+.1f} μs。", flush=True)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--qemu', default='qemu-system-riscv64')
+    p.add_argument('--kernel', type=Path, default=Path('build/kernel.elf'))
+    p.add_argument('--repeat', type=int, default=5)
+    p.add_argument('--csv', type=Path)
+    args = p.parse_args()
+    kernel = args.kernel.resolve()
+    if args.repeat < 1:
+        p.error('--repeat 必须大于 0')
+    if not kernel.is_file() or not kernel.with_name('boot.tar').is_file():
+        p.error('找不到 kernel.elf 或 boot.tar，请先运行 make')
+    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
+    output = args.csv or kernel.parent / f'mem-strategies-{stamp}.csv'
+    elapsed = {case: [] for case in CASES}
+    opened = False
+    try:
+        with output.open('x', encoding='utf-8-sig', newline='') as f:
+            opened = True
+            writer = csv.DictWriter(f, fieldnames=FIELDS)
+            writer.writeheader()
+            f.flush()
+            print(f'内存策略逐轮数据：{output}', flush=True)
+            for trial in range(1, args.repeat + 1):
+                results = {}
+                order = CASES if trial % 2 else reversed(CASES)
+                for case in order:
+                    elf, enabled, _, title = CASES[case]
+                    command = 'memobserve' if enabled else 'memobserve-single'
+                    print(f'\n[进行中] 策略第 {trial}/{args.repeat} 轮 · {title}', flush=True)
+                    rows = run_command(args.qemu, kernel, f'{command} {elf}',
+                                       lambda out: parse(case, out), timeout=60)
+                    writer.writerows(dict(round=trial, case=case, **row) for row in rows)
+                    f.flush()
+                    for row in rows:
+                        print_row(row)
+                    print(f'[通过] 策略第 {trial} 轮 · {title}', flush=True)
+                    results[case] = rows
+                    elapsed[case].append(next(row['tick'] for row in rows
+                                              if row['phase'] in ('cold_scan', 'measure', 'victim')))
+                show_pairs(results)
+    except (OSError, RuntimeError) as exc:
+        print(f'[失败] {exc}', flush=True)
+        if opened:
+            print(f'已完成用例的数据仍保存在：{output}', flush=True)
+        return 1
+
+    print('\n策略跨轮中位数（冷热仅冷扫；预读仅测量；混跑仅目标进程）：')
+    for case, times in elapsed.items():
+        print(f'  {CASES[case][3]}：{median(times) / 10:.1f} μs')
+    print('用时是来宾墙钟，含观测边界开销和调度等待；不是单次缺页服务时间。')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
