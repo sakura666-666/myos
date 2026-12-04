@@ -1,6 +1,7 @@
 /* 保存进程状态，在就绪进程间轮转，处理用户系统调用、阻塞与退出。 */
 
 #include <proc/process.h>
+#include <proc/proc_profile.h>
 #include <arch/riscv/trap.h>
 #include <console/console.h>
 #include <compat/stubs.h>
@@ -77,8 +78,12 @@ static i64 task_io(struct user_task *t,const u8 *text) {
     }
     return done;
 }
-#define TASK_LIMIT 8
-static struct user_task pool[TASK_LIMIT];
+static struct user_task pool[USER_TASK_LIMIT];
+static unsigned occupied_slots(void) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < USER_TASK_LIMIT; ++i) n += pool[i].state != PROC_UNUSED;
+    return n;
+}
 static u64 clock_time(void) {
     u64 tick; __asm__ volatile("rdtime %0" : "=r"(tick)); return tick;
 }
@@ -86,7 +91,7 @@ static u64 clock_time(void) {
 static i64 spawn_disk(struct user_task *parent, const u8 *image, unsigned pid) {
     char name[100];
     if (!copy_name(parent,image,parent->ctx.regs.x[10],name,sizeof(name))) return -K_EINVAL;
-    for (unsigned i = 0; i < TASK_LIMIT; ++i) {
+    for (unsigned i = 0; i < USER_TASK_LIMIT; ++i) {
         struct user_task *t = &pool[i];
         if (t->state != PROC_UNUSED) continue;
         *t = (struct user_task){.pid=pid, .parent=parent->pid,.slot=i};
@@ -105,7 +110,7 @@ static i64 spawn_disk(struct user_task *parent, const u8 *image, unsigned pid) {
 }
 /* 等待前核对父子关系，避免取走其他进程的退出状态。 */
 static struct user_task *child_of(unsigned parent, u64 pid) {
-    for (unsigned i=0; i<TASK_LIMIT; ++i)
+    for (unsigned i=0; i<USER_TASK_LIMIT; ++i)
         if (pool[i].state != PROC_UNUSED && pool[i].parent==parent && pool[i].pid==pid) return &pool[i];
     return NULL;
 }
@@ -126,10 +131,11 @@ unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *te
         for (usize i = 0; i < count; ++i)
             samples[i] = (struct sched_sample){.arrival = arrival, .ready_since = arrival};
     }
+    if (proc_profile_active) proc_profile_start(occupied_slots());
     __asm__ volatile("csrci sip,2; csrsi sie,2" ::: "memory");
     while (live) {
         bool ran=false;
-        for (unsigned i=0; i<TASK_LIMIT; ++i) {
+        for (unsigned i=0; i<USER_TASK_LIMIT; ++i) {
             struct user_task *t=&pool[i];
             struct trap_frame *f=&t->ctx.regs;
             struct sched_sample *s = samples && i < count ? &samples[i] : NULL;
@@ -139,6 +145,7 @@ unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *te
                 if (ch>=0) { f->x[10]=ch; t->input_wait=false; t->state=PROC_READY; }
             } else if (t->state==PROC_BLOCKED && !t->waiting && clock_time()>=t->wake_time) t->state=PROC_READY;
             if (t->state!=PROC_READY) continue;
+            if (proc_profile_active && was_blocked) proc_profile_ready(i, proc_profile_tick());
             const u8 *image=t->owned_text ? t->owned_text : text;
             if (s) {
                 u64 now = clock_time();
@@ -147,17 +154,29 @@ unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *te
                 s->waiting += now - s->ready_since;
                 ++s->dispatches;
             }
+            bool first_entry = true;
             ran=true; t->state=PROC_RUNNING;
             while (t->state==PROC_RUNNING) {
                 /* 用户寄存器与地址空间必须属于同一进程，先切页表再恢复现场。 */
                 select_table(t->table);
+                if (proc_profile_active && first_entry) {
+                    proc_profile_dispatch(t, proc_profile_tick());
+                    first_entry = false;
+                }
+                u64 entered = proc_profile_active ? proc_profile_tick() : 0;
                 user_step(&t->ctx);
+                if (proc_profile_active) proc_profile_runtime(t, proc_profile_tick() - entered);
                 /* 陷入后恢复内核地址空间，再解释异常原因或访问其他任务。 */
                 select_kernel_table();
                 if (f->scause==((1UL<<63)|1)) {
                     __asm__ volatile("csrci sip,2" ::: "memory");
                     ++ticks;
                     if (s) s->ready_since = clock_time();
+                    if (proc_profile_active) {
+                        u64 now = proc_profile_tick();
+                        proc_profile_ready(i, now);
+                        proc_profile_deschedule(t, PROC_PROFILE_TIMER, now);
+                    }
                     t->state=PROC_READY; break;
                 }
                 if ((f->scause==13 || f->scause==15) && handle_data_fault(t,f->stval)) continue;
@@ -166,45 +185,78 @@ unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *te
                     switch (f->x[17]) {
                     case SYS_YIELD:
                         if (s) s->ready_since = clock_time();
+                        if (proc_profile_active) {
+                            u64 now = proc_profile_tick();
+                            proc_profile_ready(i, now);
+                            proc_profile_deschedule(t, PROC_PROFILE_YIELD, now);
+                        }
                         f->x[10]=0; t->state=PROC_READY; continue;
                     case SYS_GETCHAR: t->input_wait=true; t->state=PROC_BLOCKED; continue;
                     case SYS_SLEEP:
                         if (f->x[10]>60000) { f->x[10]=-K_EINVAL; continue; }
                         t->wake_time=clock_time()+10000*f->x[10]; f->x[10]=0; t->state=PROC_BLOCKED; continue;
                     case SYS_SPAWN: {
+                        u64 started = proc_profile_active ? proc_profile_tick() : 0;
                         i64 pid=spawn_disk(t,image,next_pid);
+                        if (proc_profile_active) {
+                            u64 now = proc_profile_tick();
+                            proc_profile_spawn(now - started, pid, occupied_slots());
+                            if (pid > 0)
+                                for (unsigned j = 0; j < USER_TASK_LIMIT; ++j)
+                                    if (pool[j].state == PROC_READY && pool[j].pid == (unsigned)pid) { proc_profile_ready(j, now); break; }
+                        }
                         if (pid>0) { ++live; ++next_pid; }
                         f->x[10]=pid; continue;
                     }
                     case SYS_WAIT: {
                         struct user_task *child=child_of(t->pid,f->x[10]);
                         if (!child) f->x[10]=-K_EINVAL;
-                        else if (child->state==PROC_ZOMBIE) { f->x[10]=child->status; child->state=PROC_UNUSED; }
+                        else if (child->state==PROC_ZOMBIE) {
+                            f->x[10]=child->status; child->state=PROC_UNUSED;
+                            if (proc_profile_active) {
+                                proc_profile_reap();
+                                proc_profile_slots(occupied_slots());
+                            }
+                        }
                         else { t->waiting=child->pid; t->state=PROC_BLOCKED; }
                         continue;
                     }
                     case SYS_MEM_OBSERVE: f->x[10]=mem_observe_mark(t,f->x[10]); continue;
                     case SYS_MEM_RESIDENCY: f->x[10]=mem_check_residency(t,f->x[10]); continue;
+                    case SYS_PROC_PROFILE_MARK: f->x[10]=proc_profile_mark(t,f->x[10]); continue;
                     case SYS_EXIT: t->status=(i64)f->x[10]; break;
                     default: f->x[10]=task_io(t,image); continue;
                     }
                 } else t->status=-K_EINVAL;
                 /* 退出时先释放执行资源，把状态留给正在等待的父进程。 */
                 if (s) { s->finish = clock_time(); s->finished = true; }
-                release_task(t); t->state=PROC_ZOMBIE; --live;
-                for (unsigned j=0; j<TASK_LIMIT; ++j) {
+                u64 reclaim_started = proc_profile_active ? proc_profile_tick() : 0;
+                release_task(t);
+                if (proc_profile_active) {
+                    u64 now = proc_profile_tick();
+                    proc_profile_exit(t, now - reclaim_started);
+                    proc_profile_deschedule(t, PROC_PROFILE_OTHER, now);
+                }
+                t->state=PROC_ZOMBIE; --live;
+                for (unsigned j=0; j<USER_TASK_LIMIT; ++j) {
                     struct user_task *p=&pool[j];
                     if (p->state==PROC_BLOCKED && p->pid==t->parent && p->waiting==t->pid) {
                         if (samples && j < count) samples[j].ready_since = clock_time();
+                        if (proc_profile_active) {
+                            proc_profile_ready(j, proc_profile_tick());
+                            proc_profile_reap();
+                        }
                         p->ctx.regs.x[10]=t->status; p->waiting=0; p->state=PROC_READY; t->state=PROC_UNUSED;
                     }
                     if (p->parent==t->pid) { p->parent=0; if (p->state==PROC_ZOMBIE) p->state=PROC_UNUSED; }
                 }
                 if (i>=count && !t->parent) t->state=PROC_UNUSED;
+                if (proc_profile_active) proc_profile_slots(occupied_slots());
             }
         }
         if (!ran && live) __asm__ volatile("csrci sip,2; wfi" ::: "memory");
     }
+    if (proc_profile_active) proc_profile_finish();
     __asm__ volatile("csrci sie,2; csrci sip,2" ::: "memory");
     for (usize i=0;i<count;++i) initial[i]=pool[i];
     return ticks;

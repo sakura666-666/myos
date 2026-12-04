@@ -4,6 +4,7 @@
 #include <arch/riscv/trap.h>
 #include <compat/stubs.h>
 #include <mm/page.h>
+#define USER_TASK_LIMIT 8
 #define USER_RESIDENT_PAGES 32
 #define PTE_A 64UL
 #define PTE_D 128UL

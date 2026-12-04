@@ -35,7 +35,7 @@ OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(SOURCES_C)) $(patsubst %.S,$(BUILD)/%.o
 QEMU_ARGS := -machine virt -m 128M -smp 1 -bios none -kernel $(BUILD)/kernel.elf \
 -display none -serial stdio -monitor none -no-reboot
 
-.PHONY: all check-tools run test test-mem debug gdb clean disasm help
+.PHONY: all check-tools run test test-mem test-sched debug gdb clean disasm help
 all: $(BUILD)/kernel.elf $(BUILD)/boot.tar
 	@printf "内核已就绪：%s\n" "$<"
 
@@ -97,8 +97,21 @@ $(BUILD)/membscan.elf: $(TEST_ROOT)/guest/mem_perf.c user/memory.ld Makefile | c
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) -DMEM_PERF_CASE=5 $(MEMTEST_CFLAGS) -o $@ $<
 
+PROC_APPS := sclife scpressure scsteady scyield sctiny sccpu scywork
+PROC_TARGETS := $(addprefix $(BUILD)/,$(addsuffix .elf,$(PROC_APPS)))
+$(BUILD)/sclife.elf: SCHED_LOAD := 0
+$(BUILD)/scpressure.elf: SCHED_LOAD := 1
+$(BUILD)/scsteady.elf: SCHED_LOAD := 2
+$(BUILD)/scyield.elf: SCHED_LOAD := 3
+$(BUILD)/sctiny.elf: SCHED_LOAD := 4
+$(BUILD)/sccpu.elf: SCHED_LOAD := 5
+$(BUILD)/scywork.elf: SCHED_LOAD := 6
+$(PROC_TARGETS): $(TEST_ROOT)/guest/sched_load.c user/user.ld Makefile | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) -DSCHED_LOAD=$(SCHED_LOAD) $(subst user/memory.ld,user/user.ld,$(MEMTEST_CFLAGS)) -o $@ $<
+
 USER_APPS := diskhello.elf shell.elf memory.elf memseq.elf counter.elf \
-memory-full.elf memory-dirty.elf membhot.elf membadj.elf membskip.elf membsolo.elf membmix.elf membscan.elf
+memory-full.elf memory-dirty.elf membhot.elf membadj.elf membskip.elf membsolo.elf membmix.elf membscan.elf $(notdir $(PROC_TARGETS))
 $(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS)) Makefile
 	tar --format=ustar -cf $@ -C $(BUILD) $(USER_APPS)
 
@@ -115,6 +128,12 @@ QEMU_ARGS += -drive if=none,id=eastdata,file=$(DATA_DISK),format=raw,cache=write
 run: all
 	$(QEMU) $(QEMU_ARGS)
 # 保留各套件自身的正确性门槛；单套失败不吞掉其余套件的诊断结果。
+define run_process_tests
+status=0; \
+$(PYTHON) -u $(TEST_ROOT)/host/sched_bench.py $(TEST_ARGS) || status=1; \
+$(PYTHON) -u $(TEST_ROOT)/host/proc_bench.py $(TEST_ARGS) || status=1; \
+test "$$status" -eq 0
+endef
 define run_memory_tests
 status=0; \
 $(PYTHON) -u $(TEST_ROOT)/host/mem_bench.py $(TEST_ARGS) || status=1; \
@@ -128,12 +147,14 @@ test: all
 	printf '\n[2/4] 内存正确性与边界回归\n'; \
 	$(PYTHON) -u $(TEST_ROOT)/host/mem_regress.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf" || status=1; \
 	printf '\n[3/4] 进程调度性能\n'; \
-	$(PYTHON) -u $(TEST_ROOT)/host/sched_bench.py $(TEST_ARGS) || status=1; \
+	( $(run_process_tests) ) || status=1; \
 	printf '\n[4/4] 内存管理性能\n'; \
 	( $(run_memory_tests) ) || status=1; \
 	if [ "$$status" -eq 0 ]; then printf '\n[全套通过] 所有测试套件完成。\n'; \
 	else printf '\n[全套失败] 至少一个套件失败，请查看对应阶段。\n'; fi; \
 	exit $$status
+test-sched: all
+	@$(run_process_tests)
 test-mem: all
 	@$(run_memory_tests)
 debug: all
@@ -146,5 +167,5 @@ disasm: all
 clean:
 	rm -rf -- $(BUILD)
 help:
-	@printf '%s\n' 'make         编译内核' 'make run     编译并启动 QEMU（输入 halt 退出）' 'make test    编译并运行全部测试：功能与边界回归、换页、调度、内存' 'make test-mem  仅运行内存管理性能专项' 'make debug   启动 QEMU 等待调试器' 'make gdb     连接调试器' 'make disasm  生成反汇编' 'make clean   清理构建产物' 'make V=1     显示完整编译命令'
+	@printf '%s\n' 'make         编译内核' 'make run     编译并启动 QEMU（输入 halt 退出）' 'make test    编译并运行全部测试：功能与边界回归、换页、调度、内存' 'make test-mem  仅运行内存管理性能专项' 'make test-sched  仅运行进程与调度性能专项' 'make debug   启动 QEMU 等待调试器' 'make gdb     连接调试器' 'make disasm  生成反汇编' 'make clean   清理构建产物' 'make V=1     显示完整编译命令'
 -include $(OBJECTS:.o=.d)

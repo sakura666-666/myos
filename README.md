@@ -15,7 +15,7 @@ make test
 make run
 ~~~
 
-前三步分别检查工具、编译并运行全套测试。`make test` 依次汇报启动／功能回归与换页性能、内存正确性与边界回归、调度性能、内存管理性能；全部通过才会显示 `[全套通过]`。只测内存管理性能（不跑三项内存正确性回归）可用 `make test-mem TEST_REPEAT=5`，详见 [内存测试说明](user/tests/README-memory.md)。第四步留下交互式串口。在内核提示符输入以下命令，每行回车一次：
+前三步分别检查工具、编译并运行全套测试。`make test` 依次汇报启动／功能回归与换页性能、内存正确性与边界回归、调度性能、内存管理性能；全部通过才会显示 `[全套通过]`。只测内存管理性能（不跑三项内存正确性回归）可用 `make test-mem TEST_REPEAT=5`，详见 [内存测试说明](user/tests/README-memory.md)。只测进程与调度可用 `make test-sched TEST_REPEAT=5`，详见 [进程性能手册](user/tests/README-process.md)。第四步留下交互式串口。在内核提示符输入以下命令，每行回车一次：
 
 ~~~text
 run diskhello.elf
