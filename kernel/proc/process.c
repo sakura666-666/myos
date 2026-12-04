@@ -38,6 +38,15 @@ static i64 task_io(struct user_task *t,const u8 *text) {
     u64 call=f->x[17],fd=f->x[10];
     if (call==SYS_GETPID) return t->pid;
     if (call==SYS_LIST) return vfs_list();
+    if (call==SYS_UNLINK) {
+        char name[32];
+        if (!copy_name(t,text,fd,name,sizeof(name))) return -K_EINVAL;
+        return vfs_unlink(name);
+    }
+    if (call==SYS_SEEK) {
+        if (fd<3 || fd>=7 || !t->files[fd-3].node) return -K_EBADF;
+        return file_seek(&t->files[fd-3], f->x[11]);
+    }
     if (call==SYS_OPEN || call==SYS_OPEN_EXISTING) {
         char name[32];
         if (!copy_name(t,text,fd,name,sizeof(name))) return -K_EINVAL;
