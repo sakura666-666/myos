@@ -7,14 +7,19 @@ import os
 import queue
 import re
 import subprocess
-from statistics import median
+from statistics import median, quantiles
 import threading
 import time
 from pathlib import Path
 
+WORKLOADS = ('memory.elf', 'memseq.elf')
+DISK_BYTES = 16 * 1024 * 1024
+
+
 class Report:
-    def __init__(self):
-        self.sections = [[], [], []]
+    def __init__(self, performance=False):
+        self.sections = [[], [], [], []]
+        self.performance = performance
         self.metrics = []
         self.logs = []
         self.active = None
@@ -45,22 +50,50 @@ class Report:
                     print(f'         {error}')
         print('\n四、性能基准测试（Performance Benchmark）')
         print('  配置：QEMU virt，单核，128 MiB RAM。')
+        if self.performance:
+            print('  每个样本独立启动 QEMU，使用全新 16 MiB 临时数据盘；每轮交替负载顺序。')
+        else:
+            print('  当前为回归采样；可用 --performance --repeat 5 运行独立重复试验。')
+        for boot, label, error in self.sections[3]:
+            if error is not None:
+                print(f'  [失败 / FAIL] 第 {boot} 轮：{label}\n         {error}')
         print('  耗时：宿主机单调时钟，从提交串口换行到收到程序退出标记；')
         print('        不含逐字输入、编译和启动，含程序装载与串口回传，非纯内核耗时。')
         if not self.metrics:
             print('  [未采集] 尚无通过校验的换页计数。')
         samples = {}
         for boot, program, counts, elapsed_ms in self.metrics:
-            samples.setdefault(program, []).append(elapsed_ms)
+            samples.setdefault(program, []).append((elapsed_ms, counts))
             print(f'  第 {boot} 轮 {program}：耗时 {elapsed_ms:.3f} ms，缺页 {counts["faults"]} 次，'
                   f'换入 {counts["page_ins"]} 页，脏页写回 {counts["dirty_outs"]} 页，'
                   f'换页磁盘请求 {counts["swap_requests"]} 次，'
                   f'成组换入 {counts["groups"]} 次，回退 {counts["group_fallbacks"]} 次')
-        for program, times in samples.items():
+            if self.performance:
+                attempts = counts['groups'] + counts['group_fallbacks']
+                success_rate = 100 * counts['groups'] / attempts if attempts else 0
+                per_fault = counts['swap_requests'] / counts['faults']
+                print(f'    页表切换 {counts["table_switches"]} 次；每次缺页平均 {per_fault:.2f} 次换页请求；'
+                      f'成组尝试成功率 {success_rate:.1f}%')
+        for program, rows in samples.items():
+            times = [elapsed for elapsed, _ in rows]
             if len(times) >= 2:
-                print(f'  {program}：耗时中位数 {median(times):.3f} ms（n={len(times)}）')
+                print(f'  {program}：耗时中位数 {median(times):.3f} ms（n={len(times)}），'
+                      f'最小 {min(times):.3f} ms，最大 {max(times):.3f} ms')
+                if self.performance and len(times) >= 4:
+                    q1, _, q3 = quantiles(times, n=4, method='inclusive')
+                    print(f'    Q1 {q1:.3f} ms，Q3 {q3:.3f} ms，IQR {q3-q1:.3f} ms')
             else:
                 print(f'  {program}：仅有一个有效样本，不汇报中位数。')
+            if self.performance:
+                total = lambda key: sum(c[key] for _, c in rows)
+                groups, falls = total('groups'), total('group_fallbacks')
+                tries = groups + falls
+                rate = 100 * groups / tries if tries else 0
+                print(f'    合计：成组尝试 {tries} 次，成功 {groups} 次（{rate:.1f}%）；'
+                      f'相比同批 4 KiB 页逐页读，合并读取少发 {15 * groups} 个读取请求')
+                print(f'    回退原因：已映射 {total("already_mapped")}，'
+                      f'驻留槽不足 {total("insufficient_slots")}，'
+                      f'连续物理块不可用 {total("block_unavailable")}，读取错误 {total("group_read_errors")}')
         print('  [未比较 / NO BASELINE] 本次只测当前版本，不能据此判断相对 main 的提速。')
         for boot, title, log in self.logs:
             cycle = f'第 {boot} 轮' if boot else '独立冒烟'
@@ -88,11 +121,14 @@ def check_paging(program, output):
     return counts
 
 
-def run_boot(args, data_disk, expected_counter, report, *, smoke_only=False):
+def run_boot(args, data_disk, expected_counter, report, *, smoke_only=False, benchmark=None):
     def step(section, label):
         report.start(section, 0 if smoke_only else expected_counter, label)
 
-    step(0, 'QEMU 启动成功并进入 EastOS 控制台 | Boot reaches the EastOS console')
+    if benchmark is not None:
+        step(3, f'{benchmark} 独立性能样本 | Isolated performance sample')
+    else:
+        step(0, 'QEMU 启动成功并进入 EastOS 控制台 | Boot reaches the EastOS console')
     command = [args.qemu, '-machine', 'virt', '-m', '128M', '-smp', '1',
                '-bios', 'none', '-kernel', str(Path(args.kernel).resolve()),
                '-display', 'none', '-serial', 'stdio', '-monitor', 'none', '-no-reboot']
@@ -161,8 +197,26 @@ def run_boot(args, data_disk, expected_counter, report, *, smoke_only=False):
         if result != 0:
             raise AssertionError(f'预期 QEMU 退出码为 0，实际为 {result}')
 
+    def measure(program):
+        start = len(output)
+        submitted_ns = send(f'run {program}')
+        expect('[run] result=37')
+        elapsed_ms = (time.perf_counter_ns() - submitted_ns) / 1_000_000
+        counts = check_paging(program, output[start:cursor].decode('ascii', errors='replace'))
+        expect('eastos> ')
+        return counts, elapsed_ms
+
     boot = 0 if smoke_only else expected_counter
     try:
+        if benchmark is not None:
+            expect('eastos> ')
+            counts, elapsed_ms = measure(benchmark)
+            shutdown()
+            report.metrics.append((expected_counter, benchmark, counts, elapsed_ms))
+            report.finish()
+            if args.verbose:
+                report.logs.append((boot, f'{benchmark} 性能串口日志', output.decode(errors='replace')))
+            return
         if smoke_only:
             expect('eastos> ')
             step(0, '执行 info，核对内核特性并返回控制台 | Kernel capability probe returns to the console')
@@ -187,15 +241,11 @@ def run_boot(args, data_disk, expected_counter, report, *, smoke_only=False):
         expect('hello from ELF')
         expect('[run] result=7')
         expect('eastos> ')
-        for program in ('memory.elf', 'memseq.elf'):
+        for program in WORKLOADS:
             step(1, f'{program} 返回预期值 37，换页和成组 I/O 计数一致 | {program}: expected exit status 37 and paging I/O invariants verified')
-            start = len(output)
-            submitted_ns = send(f'run {program}')
-            expect('[run] result=37')
-            elapsed_ms = (time.perf_counter_ns() - submitted_ns) / 1_000_000
-            counts = check_paging(program, output[start:cursor].decode('ascii', errors='replace'))
-            expect('eastos> ')
-            report.metrics.append((expected_counter, program, counts, elapsed_ms))
+            counts, elapsed_ms = measure(program)
+            if not report.performance:
+                report.metrics.append((expected_counter, program, counts, elapsed_ms))
         step(2 if expected_counter == 2 else 1, '重启后从同一数据盘读回计数（预期 2） | Persistent counter survives reboot (expected: 2)' if expected_counter == 2
              else '首次使用临时数据盘建立计数（预期 1） | Persistent counter initialized on a fresh image (expected: 1)')
         send('run counter.elf')
@@ -213,7 +263,7 @@ def run_boot(args, data_disk, expected_counter, report, *, smoke_only=False):
         send('exit')
         expect('[run] result=0')
         expect('eastos> ')
-        step(1, '控制台的 hello、info 和内核自检都能正常运行 | Console commands and kernel self-tests complete')
+        step(1, '控制台命令 hello、info 正常返回 | Console commands hello and info complete')
         send('run hello')
         expect('hello EastOS')
         expect('[run] exit=0')
@@ -221,10 +271,13 @@ def run_boot(args, data_disk, expected_counter, report, *, smoke_only=False):
         send('info')
         expect('paging=Sv39; user=ELF; scheduler=round-robin; replacement=Clock; filesystem=disk')
         expect('eastos> ')
+        step(1, '进程调度自检：定时器、Round Robin、独立进程栈、yield 和退出 | Scheduler self-test: timer, round robin, private stacks, yield and exit')
         send('test')
         expect('hello EastOS')
         expect('[sched] PASS: timer, round robin, private stacks, yield, exit')
+        step(2, '用户态只读页写保护、进程退出和页回收 | User-mode write protection, process exit and page reclamation')
         expect('[user] PASS: read-only fault, write, exit, page reclaim')
+        step(1, '内存分配器自检：64 KiB 块、装填、清零和复用 | Allocator self-test: 64 KiB blocks, packing, zero-fill and reuse')
         expect('[test] PASS: 64 KiB blocks, packing, reuse')
         expect('[test] PASS: pages, zero-fill, reuse, memory/string helpers')
         expect('eastos> ')
@@ -248,7 +301,8 @@ def run_boot(args, data_disk, expected_counter, report, *, smoke_only=False):
             report.logs.append((boot, '串口日志', output.decode(errors='replace')))
     except Exception:
         tail = output.decode(errors='replace').splitlines()[-40:]
-        report.logs.append((boot, '串口日志（最后 40 行）', '\n'.join(tail)))
+        log_label = f'{benchmark} 性能串口日志' if benchmark else '串口日志'
+        report.logs.append((boot, f'{log_label}（最后 40 行）', '\n'.join(tail)))
         raise
     finally:
         if proc.poll() is None:
@@ -269,8 +323,12 @@ def main():
     parser.add_argument('--qemu', default='qemu-system-riscv64')
     parser.add_argument('--kernel', default='build/kernel.elf')
     parser.add_argument('--verbose', action='store_true', help='通过时也显示 QEMU 串口日志')
+    parser.add_argument('--performance', action='store_true', help='回归通过后运行独立性能基准')
+    parser.add_argument('--repeat', type=int, default=5, help='独立性能模式下每个负载的重复次数（至少 2）')
     args = parser.parse_args()
-    report = Report()
+    if args.repeat < 2:
+        parser.error('--repeat 至少为 2。')
+    report = Report(args.performance)
     try:
         report.start(0, 0, '准备内核和临时数据盘 | Prepare the kernel image and temporary disks')
         if not Path(args.kernel).is_file():
@@ -280,10 +338,18 @@ def main():
             data_disk = Path(directory) / 'regression-data.img'
             for image in (smoke_disk, data_disk):
                 with image.open('wb') as f:
-                    f.truncate(16 * 1024 * 1024)
+                    f.truncate(DISK_BYTES)
             run_boot(args, smoke_disk, 0, report, smoke_only=True)
             run_boot(args, data_disk, 1, report)
             run_boot(args, data_disk, 2, report)
+            if args.performance:
+                for trial in range(1, args.repeat + 1):
+                    order = WORKLOADS if trial % 2 else WORKLOADS[::-1]
+                    for program in order:
+                        image = Path(directory) / f'performance-{trial}-{program}.img'
+                        with image.open('wb') as f:
+                            f.truncate(DISK_BYTES)
+                        run_boot(args, image, trial, report, benchmark=program)
     except Exception as error:
         report.finish(str(error))
         report.show()
@@ -291,6 +357,8 @@ def main():
         return 1
     report.show()
     print('\n测试结果：独立冒烟通过，两轮 QEMU 功能与回归测试通过。 | PASS: boot smoke and both regression runs passed.')
+    if args.performance:
+        print(f'性能采样：两个负载各取得 {args.repeat} 个有效样本。 | Performance sampling completed.')
     return 0
 
 
