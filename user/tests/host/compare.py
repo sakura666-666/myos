@@ -138,7 +138,10 @@ def main():
             line = f'  {name:5s} {TITLE[key]}：{m/10:.1f} μs'
             if name != 'main' and 'main' in targets:
                 base = median(history['main', key])
-                line += f'；用时比 main 少 {(1-m/base)*100:+.1f}%，速度比 {base/m:.2f}×'
+                change = (m / base - 1) * 100
+                direction = '缩短' if change < 0 else '增加'
+                precision = 3 if change < -99.9 else 1
+                line += f'；用时较 main {direction} {abs(change):.{precision}f}%，速度比 {base/m:.2f}×'
             print(line)
     return 0
 
