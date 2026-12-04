@@ -11,5 +11,6 @@ int disk_load_elf(const char *name, u8 *page, uptr base, uptr *entry, unsigned s
 i64 user_run_disk(const char *name);
 i64 user_run_hello(void);
 void user_selftest(void);
+void user_sched_benchmark(bool blocking);
 bool vm_enabled(void);
 #endif

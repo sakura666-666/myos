@@ -109,7 +109,8 @@ static struct user_task *child_of(unsigned parent, u64 pid) {
     return NULL;
 }
 /* 外层轮转选择就绪任务；内层处理当前任务的陷入，直到它阻塞、退出或用完时间片。 */
-unsigned run_tasks(struct user_task *initial, usize count, const u8 *text) {
+unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *text,
+                            struct sched_sample *samples) {
     unsigned live=count, ticks=0, next_pid=count+1;
     memset(pool,0,sizeof(pool));
     for (usize i=0; i<count; ++i) {
@@ -118,18 +119,33 @@ unsigned run_tasks(struct user_task *initial, usize count, const u8 *text) {
             release_task(&pool[i]); pool[i].state=PROC_ZOMBIE; pool[i].status=-K_ENOMEM; --live;
         }
     }
+    if (samples) {
+        // 所有初始任务都完成装载后同时到达：不把装载算成调度等待。
+        u64 arrival = clock_time();
+        for (usize i = 0; i < count; ++i)
+            samples[i] = (struct sched_sample){.arrival = arrival, .ready_since = arrival};
+    }
     __asm__ volatile("csrci sip,2; csrsi sie,2" ::: "memory");
     while (live) {
         bool ran=false;
         for (unsigned i=0; i<TASK_LIMIT; ++i) {
             struct user_task *t=&pool[i];
             struct trap_frame *f=&t->ctx.regs;
+            struct sched_sample *s = samples && i < count ? &samples[i] : NULL;
+            bool was_blocked = t->state == PROC_BLOCKED;
             if (t->state==PROC_BLOCKED && t->input_wait) {
                 int ch=console_getc();
                 if (ch>=0) { f->x[10]=ch; t->input_wait=false; t->state=PROC_READY; }
             } else if (t->state==PROC_BLOCKED && !t->waiting && clock_time()>=t->wake_time) t->state=PROC_READY;
             if (t->state!=PROC_READY) continue;
             const u8 *image=t->owned_text ? t->owned_text : text;
+            if (s) {
+                u64 now = clock_time();
+                if (was_blocked) s->ready_since = now;
+                if (!s->dispatches) s->first_dispatch = now;
+                s->waiting += now - s->ready_since;
+                ++s->dispatches;
+            }
             ran=true; t->state=PROC_RUNNING;
             while (t->state==PROC_RUNNING) {
                 /* 用户寄存器与地址空间必须属于同一进程，先切页表再恢复现场。 */
@@ -139,13 +155,17 @@ unsigned run_tasks(struct user_task *initial, usize count, const u8 *text) {
                 select_kernel_table();
                 if (f->scause==((1UL<<63)|1)) {
                     __asm__ volatile("csrci sip,2" ::: "memory");
-                    ++ticks; t->state=PROC_READY; break;
+                    ++ticks;
+                    if (s) s->ready_since = clock_time();
+                    t->state=PROC_READY; break;
                 }
                 if ((f->scause==13 || f->scause==15) && handle_data_fault(t,f->stval)) continue;
                 if (f->scause==8) {
                     f->sepc+=4;
                     switch (f->x[17]) {
-                    case SYS_YIELD: f->x[10]=0; t->state=PROC_READY; continue;
+                    case SYS_YIELD:
+                        if (s) s->ready_since = clock_time();
+                        f->x[10]=0; t->state=PROC_READY; continue;
                     case SYS_GETCHAR: t->input_wait=true; t->state=PROC_BLOCKED; continue;
                     case SYS_SLEEP:
                         if (f->x[10]>60000) { f->x[10]=-K_EINVAL; continue; }
@@ -167,10 +187,12 @@ unsigned run_tasks(struct user_task *initial, usize count, const u8 *text) {
                     }
                 } else t->status=-K_EINVAL;
                 /* 退出时先释放执行资源，把状态留给正在等待的父进程。 */
+                if (s) { s->finish = clock_time(); s->finished = true; }
                 release_task(t); t->state=PROC_ZOMBIE; --live;
                 for (unsigned j=0; j<TASK_LIMIT; ++j) {
                     struct user_task *p=&pool[j];
                     if (p->state==PROC_BLOCKED && p->pid==t->parent && p->waiting==t->pid) {
+                        if (samples && j < count) samples[j].ready_since = clock_time();
                         p->ctx.regs.x[10]=t->status; p->waiting=0; p->state=PROC_READY; t->state=PROC_UNUSED;
                     }
                     if (p->parent==t->pid) { p->parent=0; if (p->state==PROC_ZOMBIE) p->state=PROC_UNUSED; }
@@ -185,3 +207,7 @@ unsigned run_tasks(struct user_task *initial, usize count, const u8 *text) {
     return ticks;
 }
 
+
+unsigned run_tasks(struct user_task *initial, usize count, const u8 *text) {
+    return run_tasks_profiled(initial, count, text, NULL);
+}

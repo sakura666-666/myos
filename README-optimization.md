@@ -15,7 +15,7 @@
 
 ### 连续负载与计时方法
 
-[内存测试](user/memory.c) 的连续模式按顺序写入 192 个 4 KiB 页，再顺序读回校验两遍。两版内核都使用每进程 128 KiB 驻留预算、4 KiB Clock 和相同的 64 KiB 成组换入策略。
+[内存测试](user/tests/guest/memory.c) 的连续模式按顺序写入 192 个 4 KiB 页，再顺序读回校验两遍。两版内核都使用每进程 128 KiB 驻留预算、4 KiB Clock 和相同的 64 KiB 成组换入策略。
 
 在 Ubuntu 虚拟机中使用 QEMU RISC-V virt、单核、128 MiB 内存。两版共用同一启动归档和用户程序，每次重新启动 QEMU，并创建新的 16 MiB 数据盘，使用 `cache=writethrough`。每组各跑一次新旧内核，逐组交换先后顺序，共 12 组。在 EastOS 提示符输入 `run memseq.elf`，从发送回车前计时，到串口收到 `[run] result=37` 停止。计时覆盖程序装载和执行，QEMU 启动及命令输入发生在计时之前。
 
@@ -27,7 +27,7 @@
 
 两版每轮的分页日志均记录 561 次缺页、576 页换入、192 页脏页写回和 753 次换页请求，成组换入成功 1 次、回退 31 次。`swap_requests` 统计运行期间的换页 I/O；装载器提前清零产生的请求在这个计数器之外。因此分页计数相同，端到端耗时仍会下降。
 
-在项目根目录运行 `make test` 可复核功能。此次[回归测试](tests/smoke.py)通过两次开机、混合及连续内存负载和重启持久化检查。上表为单独交替计时的本机结果，比赛环境耗时待测。
+在项目根目录运行 `make test` 可复核功能。此次[回归测试](user/tests/host/smoke.py)通过两次开机、混合及连续内存负载和重启持久化检查。上表为单独交替计时的本机结果，比赛环境耗时待测。
 
 ## 64 KiB 成组换入
 
@@ -50,7 +50,7 @@
 
 ### 复现与验收
 
-在装好 RISC-V 交叉 GCC、QEMU 和 Python 3 的 Ubuntu 上，从实现提交 `950350f` 的源码运行 `make test`。测试在临时镜像上启动两个顺序访问进程和一个稀疏访问进程，每进程驻留预算 128 KiB、用户数据上限 1 MiB。两轮 QEMU 中，`memory.elf` 都返回 37，跨重启持久化检查通过。对应日志字段为 `groups=2` 和 `group_fallbacks=8`。 [负载](user/memory.c) · [回归脚本](tests/smoke.py)
+在装好 RISC-V 交叉 GCC、QEMU 和 Python 3 的 Ubuntu 上，从实现提交 `950350f` 的源码运行 `make test`。测试在临时镜像上启动两个顺序访问进程和一个稀疏访问进程，每进程驻留预算 128 KiB、用户数据上限 1 MiB。两轮 QEMU 中，`memory.elf` 都返回 37，跨重启持久化检查通过。对应日志字段为 `groups=2` 和 `group_fallbacks=8`。 [负载](user/tests/guest/memory.c) · [回归脚本](user/tests/host/smoke.py)
 
 复现纯 4 KiB 对照时，在临时源码副本把 `SEQUENTIAL_THRESHOLD` 从 4 调到 10000，并将回归脚本的 `groups` 和 `fallbacks` 预期值设为 0。其余负载和驻留预算保持相同，重新执行 `make test`。
 

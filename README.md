@@ -54,7 +54,7 @@ halt
 
 ### 自己验一次
 
-1. 在项目根目录执行 `make test`。[测试脚本](tests/smoke.py) 是验收清单，每个 send 后的 expect 都是一个可观察结果。
+1. 在项目根目录执行 `make test`。[测试脚本](user/tests/host/smoke.py) 是验收清单，每个 send 后的 expect 都是一个可观察结果。
 2. 执行 `make run`，在 eastos> 先输入 `mem`，记下空闲页数。
 3. 输入 `run missing.elf`，预期 result=-2；再输入 `run diskhello.elf`，预期打印 hello from ELF 和 result=7。
 4. 再输入 `mem`，对照空闲页数。用 `test` 重跑内核自测，用 `halt` 退出。
@@ -69,7 +69,7 @@ run shell.elf 进入用户态命令行。输入 ls、cat /文件名 或 ELF 文�
 
 ## 用户程序怎么读、怎么检查
 
-从 [diskhello.S](user/diskhello.S) 的 _start 开始。这是一个独立链接的 RISC-V 程序，可以对照汇编逐行检查。
+从 [diskhello.S](user/tests/guest/diskhello.S) 的 _start 开始。这是一个独立链接的 RISC-V 程序，可以对照汇编逐行检查。
 
 | 读到哪里 | 在做什么 | 可观察结果 |
 |---|---|---|
@@ -81,14 +81,14 @@ run shell.elf 进入用户态命令行。输入 ls、cat /文件名 或 ELF 文�
 
 ### 两个示例怎么区分
 
-- [diskhello.S](user/diskhello.S) 是从磁盘装入的程序。在项目根目录执行 `make run`，看到 eastos> 后输入 `run diskhello.elf`。
+- [diskhello.S](user/tests/guest/diskhello.S) 是从磁盘装入的程序。在项目根目录执行 `make run`，看到 eastos> 后输入 `run diskhello.elf`。
 - [hello.S](user/hello.S) 是编入内核的用户态样例。输入 `run hello` 会看到 hello EastOS 和 exit=0。同一文件里的 user_worker 用于测试轮转、任务栈和文件读写。
 
 要检查系统调用，先找用户代码里的 ecall，再读 [process.c](kernel/proc/process.c) 的 run_tasks 与 task_io。系统调用编号在 [stubs.h](kernel/include/compat/stubs.h) 的 syscall_number 中。自动测试在项目根目录用 `make test`，退出模拟器用 `halt`。
 
 ### 新的用户程序
 
-[shell.S](user/shell.S) 阻塞读取串口、spawn 子进程并 wait；[memory.c](user/memory.c) 测试多段 ELF、进程隔离和 Clock 换页；[counter.S](user/counter.S) 验证重新启动后仍能读回数据。
+[shell.S](user/shell.S) 阻塞读取串口、spawn 子进程并 wait；[memory.c](user/tests/guest/memory.c) 测试多段 ELF、进程隔离和 Clock 换页；[counter.S](user/tests/guest/counter.S) 验证重新启动后仍能读回数据。
 
 ## 4 KiB 换页优化：一次请求传一页
 
@@ -119,7 +119,7 @@ run shell.elf 进入用户态命令行。输入 ls、cat /文件名 或 ELF 文�
 - `page_ins` 和 `dirty_outs` 分别在整页读入和脏页写回成功后增加。
 - `swap_requests` 在尝试一次整页交换读写时增加。对于成功完成的这项测试，应满足 `swap_requests = page_ins + dirty_outs`。
 
-输入 `halt` 回到 Ubuntu，执行 `make test` 可自动核对返回值和计数关系，并验证重启后的持久化。回归使用计数关系，而没有把这次观测的 51 或 24 写死。[自动测试](tests/smoke.py)
+输入 `halt` 回到 Ubuntu，执行 `make test` 可自动核对返回值和计数关系，并验证重启后的持久化。回归使用计数关系，而没有把这次观测的 51 或 24 写死。[自动测试](user/tests/host/smoke.py)
 
 ## 顺序缺页与 64 KiB 成组换入
 
@@ -222,10 +222,10 @@ run shell.elf 进入用户态命令行。输入 ls、cat /文件名 或 ELF 文�
 
 | 文件 | 职责与阅读提示 |
 |---|---|
-| [user/counter.S](user/counter.S) | 读写持久化计数，供回归测试判断第二次启动是否读回第一次的数据。 |
-| [user/diskhello.S](user/diskhello.S) | 单独链接的磁盘示例，用于跟踪按文件名装入 ELF 的完整过程。 |
+| [user/counter.S](user/tests/guest/counter.S) | 读写持久化计数，供回归测试判断第二次启动是否读回第一次的数据。 |
+| [user/diskhello.S](user/tests/guest/diskhello.S) | 单独链接的磁盘示例，用于跟踪按文件名装入 ELF 的完整过程。 |
 | [user/hello.S](user/hello.S) | 随内核编入的用户示例和测试任务，用来观察 ecall、调度及退出。 |
-| [user/memory.c](user/memory.c) | 并发内存测试，让子进程跨多个页写入并校验各自的数据，覆盖换出和换回。 |
+| [user/memory.c](user/tests/guest/memory.c) | 并发内存测试，让子进程跨多个页写入并校验各自的数据，覆盖换出和换回。 |
 | [user/memory.ld](user/memory.ld) | 内存测试程序专用链接布局，用于构造其代码段和可写数据区域。 |
 | [user/shell.S](user/shell.S) | 用户态交互程序，读取串口输入并通过系统调用执行命令或启动子进程。 |
 | [user/user.ld](user/user.ld) | 普通用户 ELF 的链接脚本，指定入口和用户虚拟地址布局。 |
@@ -235,7 +235,7 @@ run shell.elf 进入用户态命令行。输入 ls、cat /文件名 或 ELF 文�
 | 文件 | 职责与阅读提示 |
 |---|---|
 | [tests/check-env.sh](tests/check-env.sh) | 检查开发环境中构建和运行需要的工具。 |
-| [tests/smoke.py](tests/smoke.py) | 从 Ubuntu 驱动 QEMU 串口，发送命令、匹配预期输出并验证第二次启动的数据。 |
+| [tests/smoke.py](user/tests/host/smoke.py) | 从 Ubuntu 驱动 QEMU 串口，发送命令、匹配预期输出并验证第二次启动的数据。 |
 
 ## 来源与 AI 辅助记录
 
