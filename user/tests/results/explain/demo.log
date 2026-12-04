@@ -1,0 +1,19 @@
+[explain] program=diskhello.elf result=7
+[archive] lookups=1 cache_hits=0 headers_read=1
+[elf] sectors_read=4 images_loaded=1
+[explain] program=diskhello.elf result=7
+[archive] lookups=1 cache_hits=1 headers_read=0
+[elf] sectors_read=4 images_loaded=1
+[explain] program=missing.elf result=-2
+[archive] lookups=1 cache_hits=0 headers_read=28
+[elf] sectors_read=0 images_loaded=0
+[explain] program=diskhello.elf result=7
+[archive] lookups=1 cache_hits=1 headers_read=0
+[elf] sectors_read=4 images_loaded=1
+[explain] program=counter.elf result=1
+[archive] lookups=1 cache_hits=0 headers_read=5
+[elf] sectors_read=4 images_loaded=1
+[explain] program=counter.elf result=2
+[archive] lookups=1 cache_hits=1 headers_read=0
+[elf] sectors_read=4 images_loaded=1
+[通过] 程序装载解释与实际返回值一致。

@@ -28,6 +28,31 @@ halt
 
 第一条验证磁盘程序装载，第二条运行多进程换页测试（预期返回 37）。第三条进入用户态 shell，`ls` 在用户态列文件，`exit` 返回内核监视器，`halt` 关闭模拟机并回到 Ubuntu。要看构建选项用 `make help`；调试时在两个 Ubuntu 终端先后运行 `make debug` 和 `make gdb`（默认 gdb-multiarch）。
 
+## 现场演示：让 EastOS 解释一次程序启动
+
+在实验分支的 Ubuntu 终端运行 `make run DATA_DISK="$(mktemp)"`，使用新的演示数据盘。在 `eastos>` 提示符逐行输入：
+
+~~~text
+run sctiny.elf
+explain diskhello.elf
+explain diskhello.elf
+explain missing.elf
+~~~
+
+第一行让最近使用的目录项指向另一个程序。接下来的两次 `explain` 都真实执行 `diskhello.elf` 一次，都打印问候并返回 7。以下数字取自 QEMU 专项测试；修改启动归档顺序后，扫描的头数会随之变化。
+
+| 观察项 | 第一次启动 | 紧接着再启动 | 找不到文件 |
+| --- | ---: | ---: | ---: |
+| 结果码 | 7 | 7 | -2 |
+| 目录缓存命中次数 | 0 | 1 | 0 |
+| 实际读取的归档头数 | 1 | 0 | 28 |
+| 实际读取的 ELF 扇区数 | 4 | 4 | 0 |
+| 成功装载的映像数 | 1 | 1 | 0 |
+
+`headers_read` 统计成功读回的 USTAR 头扇区，包括查找缺失文件时读到的结束标记。`sectors_read` 是 ELF 读取实际完成的 512 B 扇区请求数，同一扇区读两次就计两次。第二次启动省去了目录扫描，仍然读取并校验程序内容。一次命令中的子进程装载也计入总数。命令返回后关闭观察；`result` 与普通 `run` 使用同一返回值。
+
+这是一次有真实副作用的执行。专项测试在全新临时盘上连续解释两次 `counter.elf`，计数依次为 1、2。单独验证可用 `make test-explain`，现场演示结束输入 `halt`。[串口实测记录](user/tests/results/explain/demo.log) · [完整回归日志](user/tests/results/explain/regression.log)
+
 ## 先理解三个边界
 
 - **内核与用户程序**。内核运行在 S 态，管理硬件和页表；用户进程运行在 U 态，通过 `ecall` 请求内核读写、等待或退出。用户态汇编、C 源码放在 user，替用户进程建立页表和保存调度状态的代码放在 kernel。
