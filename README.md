@@ -315,7 +315,7 @@ git fetch origin refs/heads/try1:refs/remotes/origin/try1 refs/heads/try2:refs/r
   refs/heads/perf/try1-integrate-try2:refs/remotes/origin/perf/try1-integrate-try2
 run=$(mktemp -d)
 git worktree add --detach "$run/base" 882b549
-git worktree add --detach "$run/opt" origin/perf/try1-integrate-try2
+git worktree add --detach "$run/opt" 89ab2c3
 git worktree add --detach "$run/try2" 246b220
 make -C "$run/base" test TEST_REPEAT=2
 make -C "$run/base" test-fs TEST_REPEAT=1
@@ -329,3 +329,45 @@ python3 user/tests/host/fs_reboot_compat.py ../base/build/kernel.elf build/kerne
 ```
 
 上述命令假定 GitHub 远端名为 `origin`。本次运行机上 GitHub 远端名为 `github`。
+
+### 后续实验：缩短同一程序的重复启动时间
+
+上一轮实验分支 `89ab2c3` 的进程专项中，按 1、3、7 个子进程分批执行的 88 次创建与回收合计约 108.5 ms。检查 `kernel/loader/diskelf.c:lookup` 发现，每次启动都从第一个 USTAR 头开始进行同步块读取，即使刚刚找到过同名普通文件。此次在本分支独立实现，只保存最近一次校验通过的文件名、起始扇区和长度。命中时复用位置；未命中继续按原路径扫描。每次仍读取 ELF、检查段边界并建立新进程。该缓存限于本次启动中的只读启动卷，重复启动不同名字时可能一直未命中。
+
+实际内核改动为 `b361c7f`。新内核运行 `make test TEST_REPEAT=2` 后，六个套件全部通过，覆盖损坏或缺失 ELF 的错误返回、进程退出与槽位回收。随后用 QEMU virt、128 MiB、单核，在原始 `try1`、上一版、候选版之间轮转起点，对进程与文件负载各跑六轮。每个用例独立启动并创建新盘，同名来宾 ELF 由测试器逐字节哈希核对。进程创建一列是每次系统调用的平均时间，每轮按该轮的实际调用数计算，再取六轮中位数。分批总时间同时包含创建、执行与回收。
+
+中位数 [最小值, 最大值] 如下。`batch` 是同一档全部八批的时间，`spawn` 和 `wait` 是每次调用时间。
+
+| 指标 | 原始 try1 | 上一版 | 本轮 | 相对上一版 | 同轮占优 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `proc_batch1` (ms) | 7.17 [6.48, 7.58] | 7.61 [5.55, 8.07] | 3.44 [3.06, 6.09] | -54.8% | 6/6 |
+| `proc_spawn1` (us/op) | 832.27 [751.79, 883.81] | 886.68 [642.59, 941.20] | 360.22 [323.01, 699.99] | -59.37% | 6/6 |
+| `proc_wait1` (us/op) | 49.81 [45.33, 85.67] | 50.06 [42.31, 54.54] | 50.48 [47.31, 57.54] | 0.85% | 2/6 |
+| `proc_batch3` (ms) | 18.77 [17.14, 20.38] | 18.20 [17.49, 19.29] | 7.02 [6.29, 7.94] | -61.43% | 6/6 |
+| `proc_spawn3` (us/op) | 746.94 [683.51, 811.06] | 722.59 [691.80, 763.70] | 256.52 [223.13, 289.69] | -64.5% | 6/6 |
+| `proc_wait3` (us/op) | 33.90 [29.66, 36.69] | 34.33 [30.45, 49.52] | 37.16 [34.72, 41.85] | 8.25% | 2/6 |
+| `proc_batch7` (ms) | 41.48 [39.15, 45.56] | 42.53 [41.18, 44.02] | 15.04 [13.96, 16.58] | -64.65% | 6/6 |
+| `proc_spawn7` (us/op) | 712.39 [667.63, 784.73] | 728.51 [715.92, 756.41] | 235.51 [216.66, 266.14] | -67.67% | 6/6 |
+| `proc_wait7` (us/op) | 28.59 [21.35, 30.94] | 28.59 [18.98, 35.29] | 32.81 [29.25, 36.02] | 14.74% | 1/6 |
+| `fs_write` (ms) | 340.46 [313.43, 382.19] | 223.19 [198.89, 249.32] | 206.52 [195.65, 240.83] | -7.47% | 5/6 |
+| `fs_read` (ms) | 3.83 [3.44, 3.97] | 3.89 [3.48, 4.17] | 3.71 [3.28, 4.06] | -4.5% | 5/6 |
+| `fs_mixed` (ops/s) | 5740.54 [5573.47, 6299.88] | 8423.57 [7656.83, 8805.56] | 8261.53 [8044.31, 8690.88] | -1.92% | 3/6 |
+
+三档创建延迟及各档八批总耗时均在 6/6 轮优于上一版。七子进程档每次 `wait` 中位数从 28.59 增至 32.81 µs（5/6 轮较慢），但八批从创建到回收的总时间从 42.53 降至 15.04 ms。`wait` 包含等待子进程结束，创建时序变化也会改变这段时间；未单独证明回收代码变慢。单、三子进程档 `wait` 中位数也分别上升 0.85%、8.25%。文件混合吞吐下降 1.92%（3/6 轮较慢），创建文件吞吐下降 2.61%，混合读 1 KiB、混合写 1 KiB 调用耗时分别上升 3.43%、0.14%。这些文件指标的范围重叠，文件路径的新增收益或持续退化未证实。建议合入装载器改动，适用场景是重复启动同一 ELF；首次启动及持续切换不同程序的收益未单独测量。
+
+[逐轮 CSV](user/tests/results/try1-loader/rounds.csv) · [各指标中位数、最小值、最大值和同轮胜数](user/tests/results/try1-loader/summary.csv) · [完整回归日志](user/tests/results/try1-loader/regression.log) · [交替运行日志](user/tests/results/try1-loader/compare.log)
+
+复现时，在已取得本分支历史的仓库内执行以下命令。此实验使用本分支新增的 `prev` 标签区分上一版。
+
+```sh
+run=$(mktemp -d)
+git worktree add --detach "$run/base" 882b549
+git worktree add --detach "$run/prev" 89ab2c3
+git worktree add --detach "$run/candidate" b361c7f
+make -C "$run/candidate" test TEST_REPEAT=2
+for v in base prev candidate; do make -C "$run/$v" build-compare-all || exit 1; done
+cd "$run/candidate"
+python3 user/tests/host/compare_all.py --area process --area filesystem --repeat 6 \
+  --target try1=../base/build-compare/kernel.elf --target prev=../prev/build-compare/kernel.elf \
+  --target opt=build-compare/kernel.elf --csv ../rounds.csv
+```
