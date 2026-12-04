@@ -11,7 +11,7 @@ import tarfile
 
 from qemu_session import run_command
 
-V = ('main', 'try1', 'try2')
+V = ('main', 'try1', 'opt', 'try2')
 ELFS = ('cmphot.elf','cmpseq.elf','cmprand.elf','cmpfs.elf','cmpfsext.elf',
         'proccommon.elf','procmini.elf','procyield.elf','proccpu.elf')
 RUNS = {
@@ -192,7 +192,7 @@ def identity(kernel):
 def target(s):
     v,sep,p=s.partition('=')
     if v not in V or not sep or not p:
-        raise argparse.ArgumentTypeError('用 main=路径、try1=路径或 try2=路径')
+        raise argparse.ArgumentTypeError('用 main=路径、try1=路径、opt=路径或 try2=路径')
     return v,Path(p).resolve()
 
 
