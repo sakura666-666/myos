@@ -21,4 +21,6 @@ static inline void mem_latency_add(struct mem_latency *s, u64 elapsed) {
 
 void mem_allocator_benchmark(void);
 void user_mem_fault_benchmark(const char *name);
+void user_mem_observe(const char *name, bool single_page_only);
+void user_mem_reclaim_check(void);
 #endif

@@ -27,7 +27,7 @@ int process_init(void);
 int scheduler_init(void);
 
 /* 项目自己的编号；当前未接入用户态 trap。 */
-enum syscall_number { SYS_WRITE = 1, SYS_EXIT = 2, SYS_YIELD = 3, SYS_OPEN, SYS_READ, SYS_CLOSE, SYS_GETPID, SYS_SPAWN, SYS_WAIT, SYS_SLEEP, SYS_GETCHAR, SYS_LIST, SYS_OPEN_EXISTING };
+enum syscall_number { SYS_WRITE = 1, SYS_EXIT = 2, SYS_YIELD = 3, SYS_OPEN, SYS_READ, SYS_CLOSE, SYS_GETPID, SYS_SPAWN, SYS_WAIT, SYS_SLEEP, SYS_GETCHAR, SYS_LIST, SYS_OPEN_EXISTING, SYS_MEM_OBSERVE = 18, SYS_MEM_RESIDENCY = 19 };
 i64 syscall_dispatch(u64 number, const u64 args[6]);
 
 /* TODO：virtio-blk 驱动，sector 单位为 512 字节。 */
