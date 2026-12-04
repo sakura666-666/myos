@@ -24,6 +24,13 @@ static int lookup(const char *name, struct disk_file *file) {
     u8 h[512];
     usize n = strlen(name);
     if (!n || n >= 100) return -K_EINVAL;
+    /* 启动卷只读。仅保留最近一次已校验的普通文件目录项。 */
+    static char last_name[100];
+    static struct disk_file last_file;
+    if (!strcmp(last_name, name)) {
+        *file = last_file;
+        return 0;
+    }
     for (u64 sector = 0; ; ) {
         int rc = block_read(sector, h);
         if (rc) return rc;
@@ -35,6 +42,8 @@ static int lookup(const char *name, struct disk_file *file) {
         if (sum != expected) return -K_EINVAL;
         if (!h[345] && (!h[156] || h[156] == '0') && !h[n] && !memcmp(h, name, n)) {
             *file = (struct disk_file){sector + 1, size};
+            last_file = *file;
+            memcpy(last_name, name, n + 1);
             return 0;
         }
         sector += 1 + (size + 511) / 512;
