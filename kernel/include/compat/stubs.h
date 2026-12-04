@@ -28,10 +28,13 @@ int scheduler_init(void);
 enum syscall_number { SYS_WRITE = 1, SYS_EXIT = 2, SYS_YIELD = 3, SYS_OPEN, SYS_READ, SYS_CLOSE, SYS_GETPID, SYS_SPAWN, SYS_WAIT, SYS_SLEEP, SYS_GETCHAR, SYS_LIST, SYS_OPEN_EXISTING };
 i64 syscall_dispatch(u64 number, const u64 args[6]);
 
-/* TODO：virtio-blk 驱动，sector 单位为 512 字节。 */
+/* virtio-blk 接口，sector 单位为 512 字节；*_many 一次最多 8 个连续扇区。 */
 int data_read(u64 sector, void *buffer);
 int block_read(u64 sector, void *buffer);
 int block_write(u64 sector, const void *buffer);
+int block_read_many(u64 sector, void *buffer, unsigned sectors);
+int data_read_many(u64 sector, void *buffer, unsigned sectors);
+int data_write_many(u64 sector, const void *buffer, unsigned sectors);
 
 /* TODO：inode、目录、路径查找、文件描述符及磁盘文件系统。 */
 struct vnode;
@@ -45,5 +48,6 @@ int vfs_list(void);
 int vfs_init(void);
 int vfs_lookup(const char *path, struct vnode **result);
 int vfs_open(const char *path, struct vnode **result);
+void fs_stats_print(void);
 
 #endif

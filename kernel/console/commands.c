@@ -2,6 +2,7 @@
 #include <kernel/config.h>
 #include <console/console.h>
 #include <console/printk.h>
+#include <compat/stubs.h>
 #include <debug/selftest.h>
 #include <lib/panic.h>
 #include <arch/riscv/csr.h>
@@ -12,7 +13,7 @@
 #include <lib/string.h>
 static void execute(const char *line) {
     if (!strcmp(line, "help"))
-        printk("help info mem test trap run <hello|file.elf> halt\n");
+        printk("help info mem vmstat fsstat test trap run <hello|file.elf> halt\n");
     else if (!strcmp(line, "run hello")) {
         i64 status = user_run_hello();
         printk("[run] exit=%ld\n", status);
@@ -26,6 +27,8 @@ static void execute(const char *line) {
     } else if (!strcmp(line, "mem"))
         printk("free pages=%lu, page size=%lu, managed start=%p\n",
                page_free_count(), PAGE_SIZE, (void *)page_managed_begin());
+    else if (!strcmp(line, "vmstat")) paging_stats_print();
+    else if (!strcmp(line, "fsstat")) fs_stats_print();
     else if (!strcmp(line, "test")) selftest_run();
     else if (!strcmp(line, "trap")) { arch_breakpoint(); printk("[trap] returned to monitor\n"); }
     else if (!strcmp(line, "halt")) { printk("[power] shutdown\n"); platform_shutdown(); }

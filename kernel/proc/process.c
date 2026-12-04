@@ -131,7 +131,7 @@ unsigned run_tasks(struct user_task *initial, usize count, const u8 *text) {
                     __asm__ volatile("csrci sip,2" ::: "memory");
                     ++ticks; t->state=PROC_READY; break;
                 }
-                if ((f->scause==13 || f->scause==15) && data_page(t,f->stval)) continue;
+                if ((f->scause==13 || f->scause==15) && handle_data_fault(t,f->stval)) continue;
                 if (f->scause==8) {
                     f->sepc+=4;
                     switch (f->x[17]) {

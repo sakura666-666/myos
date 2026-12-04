@@ -12,6 +12,16 @@ struct vnode {
 };
 static struct vnode nodes[16];
 
+/* 文件系统侧计数：挂载、开文件、读写次数和落盘扇区数，由 fsstat 打印。 */
+struct fs_counters { u64 mounts, opens, reads, writes, sectors; };
+static struct fs_counters fs_counts;
+
+void fs_stats_print(void) {
+    printk("[fs] mounts=%lu opens=%lu reads=%lu writes=%lu sectors=%lu\n",
+           fs_counts.mounts, fs_counts.opens, fs_counts.reads,
+           fs_counts.writes, fs_counts.sectors);
+}
+
 /* Each fixed directory slot owns two banks. Publish metadata after payload. */
 struct record { u64 magic, generation, size; char path[32]; u8 padding[456]; };
 _Static_assert(sizeof(struct record)==512,"disk record");
@@ -34,6 +44,7 @@ int vfs_init(void) {
         }
     }
     mounted=true;
+    ++fs_counts.mounts;
     return 0;
 }
 static int persist(struct vnode *slot,struct vnode *next) {
@@ -42,12 +53,14 @@ static int persist(struct vnode *slot,struct vnode *next) {
     struct record r={.magic=FS_MAGIC,.generation=gen,.size=next->size};
     memcpy(r.path,next->path,32);
     if (block_write(sector+1,next->data) || block_write(sector+2,next->data+512) || block_write(sector,&r)) return -K_EINVAL;
+    fs_counts.sectors += 3;
     next->generation=gen; *slot=*next;
     return 0;
 }
 
 static int open_node(const char *path, struct vnode **result, bool create) {
     if (vfs_init()) return -K_EINVAL;
+    ++fs_counts.opens;
     if (!result) return -K_EINVAL;
     *result = NULL;
     if (!path || path[0] != '/' || !path[1]) return -K_EINVAL;
@@ -74,6 +87,7 @@ static int open_node(const char *path, struct vnode **result, bool create) {
 
 i64 file_read(struct file_handle *f, void *dst, usize len) {
     if (!f || !f->node) return -K_EBADF;
+    ++fs_counts.reads;
     usize left = f->node->size - f->offset;
     if (len > left) len = left;
     memcpy(dst, f->node->data + f->offset, len);
@@ -83,6 +97,7 @@ i64 file_read(struct file_handle *f, void *dst, usize len) {
 
 i64 file_write(struct file_handle *f, const void *src, usize len) {
     if (!f || !f->node) return -K_EBADF;
+    ++fs_counts.writes;
     if (len > sizeof(f->node->data) - f->offset) return -K_ENOSPC;
     struct vnode next=*f->node;
     memcpy(next.data+f->offset,src,len);

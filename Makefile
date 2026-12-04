@@ -12,6 +12,8 @@ KCC := $(TOOLPREFIX)gcc
 KOBJDUMP := $(TOOLPREFIX)objdump
 QEMU ?= qemu-system-riscv64
 PYTHON ?= python3
+RESIDENT ?= 3
+REPEAT ?= 3
 GDB ?= gdb-multiarch
 GDB_PORT ?= 12345
 GDB_BIND ?= 127.0.0.1
@@ -22,6 +24,7 @@ COMMON_FLAGS := $(ARCH_FLAGS) -ffreestanding -fno-builtin -fno-stack-protector \
 -fno-pie -fno-pic -fno-omit-frame-pointer -fno-common -msmall-data-limit=0 \
 -ffunction-sections -fdata-sections -I$(KERNEL_DIR)/include -g3 -O2 -MMD -MP
 CFLAGS := $(COMMON_FLAGS) -std=gnu11 -Wall -Wextra -Werror
+CFLAGS += -DUSER_RESIDENT_PAGES=$(RESIDENT)
 ASFLAGS := $(COMMON_FLAGS)
 LINKFLAGS := $(ARCH_FLAGS) -nostdlib -static -no-pie -Wl,--build-id=none \
 -Wl,--no-relax -Wl,-e,_entry -Wl,-T,$(KERNEL_LINKER_SCRIPT) -Wl,-Map,$(BUILD)/kernel.map
@@ -32,7 +35,7 @@ OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(SOURCES_C)) $(patsubst %.S,$(BUILD)/%.o
 QEMU_ARGS := -machine virt -m 128M -smp 1 -bios none -kernel $(BUILD)/kernel.elf \
 -display none -serial stdio -monitor none -no-reboot
 
-.PHONY: all check-tools run test debug gdb clean disasm help
+.PHONY: all check-tools run test bench debug gdb clean disasm help
 all: $(BUILD)/kernel.elf $(BUILD)/boot.tar
 	@printf "内核已就绪：%s\n" "$<"
 
@@ -60,7 +63,11 @@ $(BUILD)/memory.elf: user/memory.c user/memory.ld
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) -O2 -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o $@ $<
 
-USER_APPS := diskhello.elf shell.elf memory.elf counter.elf
+$(BUILD)/memstress.elf: user/memstress.c user/memory.ld
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) -O2 -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o $@ $<
+
+USER_APPS := diskhello.elf shell.elf memory.elf memstress.elf counter.elf
 $(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS))
 	tar --format=ustar -cf $@ -C $(BUILD) $(USER_APPS)
 
@@ -77,6 +84,8 @@ run: all
 	$(QEMU) $(QEMU_ARGS)
 test: all
 	$(PYTHON) tests/smoke.py --qemu $(QEMU) --kernel $(BUILD)/kernel.elf
+bench: all
+	$(PYTHON) tests/bench.py --qemu $(QEMU) --kernel $(BUILD)/kernel.elf --repeat $(REPEAT)
 debug: all
 	$(QEMU) $(QEMU_ARGS) -S -gdb tcp:$(GDB_ENDPOINT)
 gdb:
@@ -87,5 +96,5 @@ disasm: all
 clean:
 	rm -rf -- $(BUILD)
 help:
-	@printf '%s\n' 'make         编译内核' 'make run     编译并启动 QEMU（输入 halt 退出）' 'make test    编译并运行自动测试' 'make debug   启动 QEMU 等待调试器' 'make gdb     连接调试器' 'make disasm  生成反汇编' 'make clean   清理构建产物' 'make V=1     显示完整编译命令'
+	@printf '%s\n' 'make         编译内核' 'make run     编译并启动 QEMU（输入 halt 退出）' 'make test    编译并运行自动测试' 'make bench   跑换页基准并生成 build/bench.csv' 'make debug   启动 QEMU 等待调试器' 'make gdb     连接调试器' 'make disasm  生成反汇编' 'make clean   清理构建产物' 'make V=1     显示完整编译命令'
 -include $(OBJECTS:.o=.d)

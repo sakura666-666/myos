@@ -134,7 +134,34 @@ bool prepare_task(struct user_task *t, const u8 *text) {
     t->leaf[(USER_STACK >> 12) & 511] = table_entry(t->stack) | PTE_U | PTE_R | PTE_W | PTE_A | PTE_D;
     return true;
 }
-/* Three resident writable pages per process; RISC-V sets A/D on access. */
+/* 记录一次 run 内的换页行为；vmstat 与 [paging] 行共用这组计数。 */
+static struct paging_stats stats;
+
+static void sfence_vma(void) { __asm__ volatile("sfence.vma" ::: "memory"); }
+
+/* 一页 = 8 个 512 B 扇区；一次 virtio 请求完成，替代原来的 8 次轮询。 */
+static bool swap_out_page(struct user_task *t, unsigned page, const u8 *frame) {
+    if (data_write_many(SWAP_SECTOR(t->slot, page), frame, 8)) return false;
+    ++stats.swap_writes;
+    return true;
+}
+
+static bool swap_in_page(struct user_task *t, unsigned page, u8 *frame) {
+    if (data_read_many(SWAP_SECTOR(t->slot, page), frame, 8)) return false;
+    ++stats.swap_reads;
+    return true;
+}
+
+void paging_stats_reset(void) { stats = (struct paging_stats){0}; }
+
+void paging_stats_print(void) {
+    printk("[paging] faults=%lu page_ins=%lu dirty_outs=%lu swap_reads=%lu "
+           "swap_writes=%lu evictions=%lu\n",
+           stats.faults, stats.page_ins, stats.dirty_outs,
+           stats.swap_reads, stats.swap_writes, stats.evictions);
+}
+
+/* 先查驻留，再走 Clock 扫描；A 位给第二次机会，D 位决定是否写回。 */
 u8 *data_page(struct user_task *t,uptr addr) {
     if (addr<USER_DATA_BASE || addr-USER_DATA_BASE>=t->data_size) return NULL;
     unsigned page=(addr-USER_DATA_BASE)/PAGE_SIZE;
@@ -142,32 +169,47 @@ u8 *data_page(struct user_task *t,uptr addr) {
     u64 *pte=&t->leaf[first+page];
     if (*pte&PTE_V) return (u8 *)((*pte>>10)<<12);
     for (;;) {
-        unsigned i=t->hand; t->hand=(i+1)%3;
+        unsigned i=t->hand; t->hand=(i+1)%USER_RESIDENT_PAGES;
         u8 *frame=t->resident[i].frame;
         if (frame) {
             unsigned old=t->resident[i].page;
             u64 *victim=&t->leaf[first+old];
-            if (*victim&PTE_A) { *victim &= ~PTE_A; continue; }
+            if (*victim&PTE_A) { *victim &= ~PTE_A; sfence_vma(); continue; }
             if (*victim&PTE_D) {
-                for (unsigned j=0;j<8;++j)
-                    if (block_write(SWAP_SECTOR(t->slot,old)+j,frame+j*512)) return NULL;
+                if (!swap_out_page(t, old, frame)) return NULL;
+                ++stats.dirty_outs;
             }
             *victim=0;
+            ++stats.evictions;
+            sfence_vma();
         } else {
             frame=page_alloc(); if (!frame) return NULL;
             t->resident[i].frame=frame;
         }
-        for (unsigned j=0;j<8;++j)
-            if (data_read(SWAP_SECTOR(t->slot,page)+j,frame+j*512)) {
-                page_free(frame); t->resident[i].frame=NULL; return NULL;
-            }
+        if (!swap_in_page(t, page, frame)) {
+            page_free(frame);
+            t->resident[i].frame=NULL;
+            t->resident[i].page=0;
+            return NULL;
+        }
         t->resident[i].page=page;
         *pte=table_entry(frame)|PTE_R|PTE_W|PTE_U|PTE_A;
+        ++stats.page_ins;
+        sfence_vma();
         return frame;
     }
 }
+
+bool handle_data_fault(struct user_task *t, uptr addr) {
+    ++stats.faults;
+    return data_page(t, addr) != NULL;
+}
 void release_task(struct user_task *t) {
-    for (unsigned i=0;i<3;++i) if (t->resident[i].frame) page_free(t->resident[i].frame);
+    for (unsigned i=0;i<USER_RESIDENT_PAGES;++i) {
+        if (t->resident[i].frame) page_free(t->resident[i].frame);
+        t->resident[i].frame = NULL;
+        t->resident[i].page = 0;
+    }
     if (t->table) page_free(t->table);
     if (t->middle) page_free(t->middle);
     if (t->leaf) page_free(t->leaf);
@@ -229,6 +271,7 @@ i64 user_run_hello(void) {
 }
 
 i64 user_run_disk(const char *name) {
+    paging_stats_reset();
     usize before=page_free_count();
     struct image_pages pages = { .text = page_alloc() };
     if (!pages.text) return -K_ENOMEM;
@@ -240,6 +283,7 @@ i64 user_run_disk(const char *name) {
     if (!pages.stack) { page_free(pages.text); return -K_ENOMEM; }
     map_user_image(&pages);
     i64 status=run_loaded_image(pages,entry,data_size);
+    paging_stats_print();
     KASSERT(page_free_count()==before);
     return status;
 }

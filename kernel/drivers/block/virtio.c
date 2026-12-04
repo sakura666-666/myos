@@ -9,7 +9,8 @@ struct descriptor desc[8] __attribute__((aligned(16)));
 struct { u16 flags, index, ring[8]; } avail __attribute__((aligned(2)));
 volatile struct { u16 flags, index; struct { u32 id, len; } ring[8]; } used __attribute__((aligned(4)));
 struct { u32 type, reserved; u64 sector; } request;
-u8 data[512];
+/* 一次最多 8 个连续扇区（4 KiB），页面换入/换出和文件系统块都走这里。 */
+u8 data[4096];
 volatile u8 status;
 volatile u32 *regs;
 bool readonly, failed;
@@ -66,16 +67,18 @@ fail:
     dev->failed = true;
     return -K_EINVAL;
 }
-static int transfer(u64 sector, void *buf, bool write) {
-    if (dev->failed || !buf) return -K_EINVAL;
+static int transfer(u64 sector, void *buf, bool write, unsigned sectors) {
+    if (dev->failed || !buf || !sectors || sectors > 8) return -K_EINVAL;
     if (!dev->regs) { int rc = attach(); if (rc) return rc; }
-    if (sector >= dev->capacity || (write && dev->readonly)) return -K_EINVAL;
+    if (sector >= dev->capacity || sectors > dev->capacity - sector ||
+        (write && dev->readonly)) return -K_EINVAL;
+    unsigned bytes = sectors * 512;
     dev->request.type = write ? 1 : 0;
     dev->request.sector = sector;
     dev->status = 255;
-    if (write) memcpy(dev->data, buf, sizeof(dev->data));
+    if (write) memcpy(dev->data, buf, bytes);
     dev->desc[0] = (struct descriptor){(uptr)&dev->request, sizeof(dev->request), 1, 1};
-    dev->desc[1] = (struct descriptor){(uptr)dev->data, sizeof(dev->data), write ? 1 : 3, 2};
+    dev->desc[1] = (struct descriptor){(uptr)dev->data, bytes, write ? 1 : 3, 2};
     dev->desc[2] = (struct descriptor){(uptr)&dev->status, 1, 2, 0};
     u16 index = dev->avail.index;
     dev->avail.ring[index % 8] = 0;
@@ -89,15 +92,24 @@ static int transfer(u64 sector, void *buf, bool write) {
     }
     barrier();
     if (dev->status || dev->used.ring[index % 8].id) return -K_EINVAL;
-    if (!write) memcpy(buf, dev->data, sizeof(dev->data));
+    if (!write) memcpy(buf, dev->data, bytes);
     return 0;
 }
 int block_read(u64 sector, void *buf) {
-    dev=&devices[0]; return transfer(sector,buf,false);
+    dev=&devices[0]; return transfer(sector,buf,false,1);
+}
+int block_read_many(u64 sector, void *buf, unsigned sectors) {
+    dev=&devices[0]; return transfer(sector,buf,false,sectors);
 }
 int data_read(u64 sector, void *buf) {
-    dev=&devices[1]; return transfer(sector,buf,false);
+    dev=&devices[1]; return transfer(sector,buf,false,1);
+}
+int data_read_many(u64 sector, void *buf, unsigned sectors) {
+    dev=&devices[1]; return transfer(sector,buf,false,sectors);
 }
 int block_write(u64 sector, const void *buf) {
-    dev=&devices[1]; return transfer(sector,(void *)buf,true);
+    dev=&devices[1]; return transfer(sector,(void *)buf,true,1);
+}
+int data_write_many(u64 sector, const void *buf, unsigned sectors) {
+    dev=&devices[1]; return transfer(sector,(void *)buf,true,sectors);
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include <arch/riscv/trap.h>
 #include <compat/stubs.h>
+#include <kernel/config.h>
 #include <mm/page.h>
 #define PTE_A 64UL
 #define PTE_D 128UL
@@ -20,7 +21,7 @@ struct user_task {
     u64 *table, *middle, *leaf;
     usize data_size;
     unsigned slot, hand;
-    struct { u8 *frame; unsigned page; } resident[3];
+    struct { u8 *frame; unsigned page; } resident[USER_RESIDENT_PAGES];
     u8 *owned_text;
     bool input_wait;
     unsigned parent, waiting;
