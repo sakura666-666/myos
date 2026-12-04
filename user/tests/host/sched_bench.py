@@ -1,17 +1,13 @@
 """运行 EastOS 调度微基准，汇总 QEMU virt 的 guest 时间。"""
 import argparse
-import os
 from pathlib import Path
 import re
-import selectors
 from statistics import median
-import subprocess
-import tempfile
-import time
+
+from qemu_session import run_command
 
 # 与 kernel/arch/riscv/mtimer.S 中 QEMU virt 的配置一致。
 TIMEBASE_HZ = 10_000_000
-DISK_BYTES = 16 * 1024 * 1024
 WORKERS = 4
 BLOCKING_MIN_TICKS = 3 * 20 * (TIMEBASE_HZ // 1000)
 MODES = ('cpu', 'blocking')
@@ -44,70 +40,8 @@ def parse_report(text, mode):
 
 
 def run_sample(args, kernel, mode):
-    boot = kernel.with_name('boot.tar')
-    with tempfile.TemporaryDirectory() as directory:
-        disk = Path(directory) / 'data.img'
-        with disk.open('wb') as stream:
-            stream.truncate(DISK_BYTES)
-        command = [
-            args.qemu, '-machine', 'virt', '-m', '128M', '-smp', '1',
-            '-bios', 'none', '-kernel', str(kernel), '-display', 'none',
-            '-serial', 'stdio', '-monitor', 'none', '-no-reboot',
-            '-global', 'virtio-mmio.force-legacy=false',
-            '-drive', f'if=none,format=raw,readonly=on,id=bootvol,file={boot}',
-            '-device', 'virtio-blk-device,drive=bootvol',
-            '-drive', f'if=none,id=eastdata,file={disk},format=raw,cache=writethrough',
-            '-device', 'virtio-blk-device,drive=eastdata',
-        ]
-        proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, bufsize=0)
-        output = bytearray()
-        cursor = 0
-
-        def expect(marker):
-            nonlocal cursor
-            deadline = time.monotonic() + 30
-            while True:
-                pos = output.find(marker, cursor)
-                if pos >= 0:
-                    cursor = pos + len(marker)
-                    return pos
-                remaining = deadline - time.monotonic()
-                if remaining <= 0 or not poller.select(remaining):
-                    raise ValueError(f'等待串口标记超时：{marker!r}')
-                chunk = os.read(proc.stdout.fileno(), 4096)
-                if not chunk:
-                    raise ValueError(f'QEMU 提前退出，未看到 {marker!r}')
-                output.extend(chunk)
-
-        def send(line):
-            for byte in line.encode() + b'\n':
-                proc.stdin.write(bytes([byte]))
-                proc.stdin.flush()
-                time.sleep(0.02)
-
-        try:
-            with selectors.DefaultSelector() as poller:
-                poller.register(proc.stdout, selectors.EVENT_READ)
-                expect(b'eastos> ')
-                start = cursor
-                send(f'schedbench {mode}')
-                end = expect(b'eastos> ')
-                result = parse_report(output[start:end].decode(errors='replace'), mode)
-                send('halt')
-                expect(b'[power] shutdown')
-                if proc.wait(timeout=10):
-                    raise ValueError('QEMU 没有正常关机。')
-                return result
-        except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
-            tail = '\n'.join(output.decode(errors='replace').splitlines()[-30:])
-            raise RuntimeError(f'{mode} 样本失败：{exc}\n--- QEMU 串口 ---\n{tail}') from exc
-        finally:
-            if proc.poll() is None:
-                proc.kill()
-                proc.wait()
-            proc.stdin.close()
-            proc.stdout.close()
+    return run_command(args.qemu, kernel, f'schedbench {mode}',
+                       lambda report: parse_report(report, mode))
 
 
 def main():

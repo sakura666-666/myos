@@ -34,7 +34,7 @@ OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(SOURCES_C)) $(patsubst %.S,$(BUILD)/%.o
 QEMU_ARGS := -machine virt -m 128M -smp 1 -bios none -kernel $(BUILD)/kernel.elf \
 -display none -serial stdio -monitor none -no-reboot
 
-.PHONY: all check-tools run test test-perf test-sched debug gdb clean disasm help
+.PHONY: all check-tools run test test-perf test-sched test-mem debug gdb clean disasm help
 all: $(BUILD)/kernel.elf $(BUILD)/boot.tar
 	@printf "内核已就绪：%s\n" "$<"
 
@@ -91,6 +91,8 @@ test-perf: all
 	$(PYTHON) -u $(TEST_ROOT)/host/smoke.py --qemu $(QEMU) --kernel $(BUILD)/kernel.elf --performance --repeat $(TEST_REPEAT)
 test-sched: all
 	$(PYTHON) -u $(TEST_ROOT)/host/sched_bench.py --qemu $(QEMU) --kernel $(BUILD)/kernel.elf --repeat $(TEST_REPEAT)
+test-mem: all
+	$(PYTHON) -u $(TEST_ROOT)/host/mem_bench.py --qemu $(QEMU) --kernel $(BUILD)/kernel.elf --repeat $(TEST_REPEAT)
 debug: all
 	$(QEMU) $(QEMU_ARGS) -S -gdb tcp:$(GDB_ENDPOINT)
 gdb:
@@ -101,5 +103,5 @@ disasm: all
 clean:
 	rm -rf -- $(BUILD)
 help:
-	@printf '%s\n' 'make         编译内核' 'make run     编译并启动 QEMU（输入 halt 退出）' 'make test    编译并运行自动回归测试' 'make test-perf  运行换页性能基准' 'make test-sched  运行调度微基准' 'make debug   启动 QEMU 等待调试器' 'make gdb     连接调试器' 'make disasm  生成反汇编' 'make clean   清理构建产物' 'make V=1     显示完整编译命令'
+	@printf '%s\n' 'make         编译内核' 'make run     编译并启动 QEMU（输入 halt 退出）' 'make test    编译并运行自动回归测试' 'make test-perf  运行换页性能基准' 'make test-sched  运行调度微基准' 'make test-mem  运行内存管理微基准' 'make debug   启动 QEMU 等待调试器' 'make gdb     连接调试器' 'make disasm  生成反汇编' 'make clean   清理构建产物' 'make V=1     显示完整编译命令'
 -include $(OBJECTS:.o=.d)

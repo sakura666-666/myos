@@ -9,6 +9,7 @@
 #include <lib/string.h>
 #include <mm/vm.h>
 #include <mm/page.h>
+#include <mm/mem_bench.h>
 #include <lib/panic.h>
 #include <platform/qemu_virt.h>
 
@@ -196,7 +197,24 @@ static bool read_page_group(struct user_task *t, unsigned page) {
 }
 
 /* 只观察用户 CPU 发出的缺页，系统调用主动复制缓冲区时沿用单页路径。 */
-bool handle_data_fault(struct user_task *t, uptr addr) {
+/* 仅在显式运行内存基准时启用，不给普通缺页加计时读指令。 */
+static struct {
+    bool active, handling_fault;
+    struct mem_latency no_swap, with_swap;
+    unsigned failed, peak_pages, peak_pid;
+} mem_profile;
+
+static void mem_profile_resident(const struct user_task *t) {
+    unsigned live = 0;
+    for (unsigned i = 0; i < USER_RESIDENT_PAGES; ++i)
+        if (t->resident[i].frame) ++live;
+    if (live > mem_profile.peak_pages) {
+        mem_profile.peak_pages = live;
+        mem_profile.peak_pid = t->pid;
+    }
+}
+
+static bool resolve_data_fault(struct user_task *t, uptr addr) {
     ++stats.faults;
     if (addr < USER_DATA_BASE || addr - USER_DATA_BASE >= t->data_size) return false;
     unsigned page = (addr - USER_DATA_BASE) / PAGE_SIZE;
@@ -211,6 +229,26 @@ bool handle_data_fault(struct user_task *t, uptr addr) {
         ++stats.group_fallbacks;
     }
     return data_page(t, addr) != NULL;
+}
+
+bool handle_data_fault(struct user_task *t, uptr addr) {
+    if (!mem_profile.active) return resolve_data_fault(t, addr);
+    unsigned requests = stats.swap_requests;
+    mem_profile.handling_fault = true;
+    u64 start = mem_bench_tick();
+    bool ok = resolve_data_fault(t, addr);
+    u64 end = mem_bench_tick();
+    mem_profile.handling_fault = false;
+
+    if (!ok) {
+        ++mem_profile.failed;
+        return false;
+    }
+    struct mem_latency *latency = stats.swap_requests == requests
+        ? &mem_profile.no_swap : &mem_profile.with_swap;
+    mem_latency_add(latency, end - start);
+    mem_profile_resident(t);
+    return true;
 }
 
 /* 先检查地址是否落在本进程数据段。命中直接返回物理页；缺页才进入 Clock 扫描。 */
@@ -249,6 +287,8 @@ u8 *data_page(struct user_task *t,uptr addr) {
         ++stats.page_ins;
         t->resident[i].page=page;
         *pte=table_entry(frame)|PTE_R|PTE_W|PTE_U|PTE_A;
+        // 系统调用 copy-in/out 也可能直接建立数据映射。
+        if (mem_profile.active && !mem_profile.handling_fault) mem_profile_resident(t);
         return frame;
     }
 }
@@ -337,6 +377,24 @@ i64 user_run_disk(const char *name) {
            stats.groups, stats.group_fallbacks, stats.already_mapped, stats.insufficient_slots,
            stats.block_unavailable, stats.group_read_errors);
     return status;
+}
+
+void user_mem_fault_benchmark(const char *name) {
+    memset(&mem_profile, 0, sizeof(mem_profile));
+    mem_profile.active = true;
+    i64 status = user_run_disk(name);
+    mem_profile.active = false;
+    const struct mem_latency *m = &mem_profile.no_swap, *d = &mem_profile.with_swap;
+    printk("[membench-fault] class=no_swap n=%lu min=%lu max=%lu total=%lu\n",
+           m->count, m->min, m->max, m->total);
+    printk("[membench-fault] class=with_swap n=%lu min=%lu max=%lu total=%lu\n",
+           d->count, d->min, d->max, d->total);
+    printk("[membench-resident] peak_pages=%u pid=%u limit=%u\n",
+           mem_profile.peak_pages, mem_profile.peak_pid, USER_RESIDENT_PAGES);
+    bool ok = status == 37 && !mem_profile.failed && d->count &&
+              m->count + d->count == stats.faults;
+    printk("[membench] %s mode=faults result=%ld faults=%u failed=%u\n",
+           ok ? "PASS" : "FAIL", status, stats.faults, mem_profile.failed);
 }
 
 void user_selftest(void) {
