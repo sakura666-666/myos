@@ -40,4 +40,10 @@ bool handle_data_fault(struct user_task *t, uptr addr);
 u8 *data_page(struct user_task *t,uptr addr);
 void release_task(struct user_task *t);
 void select_kernel_table(void);
+struct sched_sample {
+    u64 arrival, first_dispatch, ready_since, waiting, finish;
+    unsigned dispatches;
+    bool finished;
+};
 unsigned run_tasks(struct user_task *,usize,const u8 *);
+unsigned run_tasks_profiled(struct user_task *,usize,const u8 *,struct sched_sample *);

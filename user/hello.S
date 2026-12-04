@@ -79,5 +79,29 @@ user_worker:
     li a7, 2
     ecall
 .Lpath: .asciz "/worker"
+.balign 4
+.globl user_sched_worker
+user_sched_worker:
+    /* Fixed work, not a wall-clock busy wait: time off CPU cannot complete a loop. */
+    mv s0, a0
+    li s1, 3
+.Lsched_round:
+    li t0, 1000000
+.Lsched_spin:
+    addi t0, t0, -1
+    bnez t0, .Lsched_spin
+    beqz s0, .Lsched_yield
+    li a0, 20
+    li a7, 10 /* SYS_SLEEP, milliseconds */
+    ecall
+.Lsched_yield:
+    li a7, 3 /* SYS_YIELD */
+    ecall
+    addi s1, s1, -1
+    bnez s1, .Lsched_round
+    li a0, 37
+    li a7, 2 /* SYS_EXIT */
+    ecall
+    unimp
 user_image_end:
 .option pop

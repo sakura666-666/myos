@@ -120,7 +120,7 @@ static i64 run_image(const u8 *text, const u8 *stack, bool check_ro) {
     }
 }
 
-extern const char user_worker[];
+extern const char user_worker[], user_sched_worker[];
 static u64 table_entry(const void *page) {
     return (((uptr)page >> 12) << 10) | PTE_V;
 }
@@ -365,6 +365,57 @@ void user_selftest(void) {
     unload_embedded_image(&pages);
     KASSERT(page_free_count() == before);
     printk("[user] PASS: read-only fault, write, exit, page reclaim\n");
+}
+
+void user_sched_benchmark(bool blocking) {
+    enum { WORKERS = 4 };
+    static struct user_task workers[WORKERS];
+    struct sched_sample samples[WORKERS];
+    usize before = page_free_count();
+    struct image_pages pages;
+    unsigned allocated = 0;
+    memset(workers, 0, sizeof(workers));
+    load_embedded_image(&pages);
+    for (; allocated < WORKERS; ++allocated) {
+        struct user_task *t = &workers[allocated];
+        t->stack = page_alloc();
+        if (!t->stack) break;
+        t->pid = allocated + 1;
+        t->state = PROC_READY;
+        t->ctx.regs.x[2] = USER_STACK + PAGE_SIZE;
+        t->ctx.regs.x[10] = blocking;
+        t->ctx.regs.sepc = USER_TEXT + (uptr)user_sched_worker - (uptr)user_image;
+    }
+    if (allocated != WORKERS) {
+        for (unsigned i = 0; i < allocated; ++i) page_free(workers[i].stack);
+        unload_embedded_image(&pages);
+        printk("[schedbench] FAIL: could not allocate worker stacks\n");
+        return;
+    }
+    unsigned preemptions = run_tasks_profiled(workers, WORKERS, pages.text, samples);
+    unload_embedded_image(&pages);
+    KASSERT(page_free_count() == before);
+    u64 elapsed = 0;
+    for (unsigned i = 0; i < WORKERS; ++i) {
+        const struct sched_sample *s = &samples[i];
+        if (!s->finished || !s->dispatches || workers[i].status != 37 ||
+            s->first_dispatch < s->arrival || s->finish < s->first_dispatch ||
+            s->waiting > s->finish - s->arrival) {
+            printk("[schedbench] FAIL: worker %u did not complete correctly\n", i + 1);
+            return;
+        }
+        u64 turnaround = s->finish - s->arrival;
+        if (turnaround > elapsed) elapsed = turnaround;
+    }
+    // 输出放在所有进程退出之后，避免串口打印污染计时。
+    for (unsigned i = 0; i < WORKERS; ++i) {
+        const struct sched_sample *s = &samples[i];
+        printk("[schedbench-task] pid=%u turnaround_ticks=%lu waiting_ticks=%lu response_ticks=%lu dispatches=%u\n",
+               workers[i].pid, s->finish - s->arrival, s->waiting,
+               s->first_dispatch - s->arrival, s->dispatches);
+    }
+    printk("[schedbench] PASS mode=%s completed=%u window_ticks=%lu preemptions=%u\n",
+           blocking ? "blocking" : "cpu", WORKERS, elapsed, preemptions);
 }
 
 void select_kernel_table(void) { select_table(root); }
