@@ -204,6 +204,7 @@ test: all
 	@status=0; \
 	printf '\n[1/6] 启动、功能回归与换页性能\n'; \
 	$(PYTHON) -u $(TEST_ROOT)/host/smoke.py $(TEST_ARGS) --performance || status=1; \
+	$(PYTHON) $(TEST_ROOT)/host/explain.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf" || status=1; \
 	printf '\n[2/6] 内存正确性与边界回归\n'; \
 	$(PYTHON) -u $(TEST_ROOT)/host/mem_regress.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf" || status=1; \
 	printf '\n[3/6] 进程调度性能\n'; \
@@ -221,6 +222,9 @@ test-sched: all
 	@$(run_process_tests)
 test-disk: all
 	@$(run_disk_tests)
+.PHONY: test-explain
+test-explain: all
+	$(PYTHON) $(TEST_ROOT)/host/explain.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf"
 test-fs: all
 	@$(run_fs_tests)
 test-mem: all

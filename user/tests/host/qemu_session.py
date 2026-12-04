@@ -13,6 +13,12 @@ BENCH_SIGNATURE = b'EASTOS-DISKBENCH-SCRATCH-V1'.ljust(512, b'\0')
 
 
 def run_command(qemu, kernel, monitor_command, parse, *, timeout=30, disk_bench=False):
+    return run_commands(qemu, kernel, [(monitor_command, parse)], timeout=timeout,
+                        disk_bench=disk_bench)[0]
+
+
+def run_commands(qemu, kernel, commands, *, timeout=30, disk_bench=False):
+    """在同一次启动中依次执行命令，每条命令只解析自己的输出。"""
     boot = kernel.with_name('boot.tar')
     with tempfile.TemporaryDirectory() as directory:
         disk = Path(directory) / 'data.img'
@@ -59,19 +65,22 @@ def run_command(qemu, kernel, monitor_command, parse, *, timeout=30, disk_bench=
                 proc.stdin.flush()
                 time.sleep(0.02)
 
+        monitor_command = 'boot'
         try:
             with selectors.DefaultSelector() as poller:
                 poller.register(proc.stdout, selectors.EVENT_READ)
                 expect(b'eastos> ')
-                start = cursor
-                send(monitor_command)
-                end = expect(b'eastos> ')
-                result = parse(output[start:end].decode(errors='replace'))
+                results = []
+                for monitor_command, parse in commands:
+                    start = cursor
+                    send(monitor_command)
+                    end = expect(b'eastos> ')
+                    results.append(parse(output[start:end].decode(errors='replace')))
                 send('halt')
                 expect(b'[power] shutdown')
                 if proc.wait(timeout=10):
                     raise ValueError('QEMU 没有正常关机。')
-                return result
+                return results
         except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
             tail = '\n'.join(output.decode(errors='replace').splitlines()[-30:])
             raise RuntimeError(f'{monitor_command} 样本失败：{exc}\n--- QEMU 串口 ---\n{tail}') from exc
