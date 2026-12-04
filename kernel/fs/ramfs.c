@@ -3,8 +3,9 @@
 #include <kernel/error.h>
 #include <lib/string.h>
 
-/* 16 个根目录槽位，每槽 16 个 4 KiB 块（最大 64 KiB）。
- * 数据区放在 swap 之后：元数据 0..31，swap 128..1151，数据 1152..3199。 */
+/* 16 个槽位，槽 0 固定为根目录，其余给文件/子目录。
+ * 每个槽 16 个 4 KiB 块；目录的数据块里存 32 字节定长表项。
+ * 布局：元数据 0..31，swap 128..1151，数据 1152..3199。 */
 #define FS_SLOTS 16
 #define FS_BLOCK_SIZE 4096UL
 #define FS_BLOCK_SECTORS 8
@@ -12,18 +13,26 @@
 #define FS_MAX_SIZE (FS_BLOCK_SIZE * FS_BLOCKS)
 #define FS_DATA_BASE 1152UL
 #define FS_SLOT_SECTORS (FS_BLOCK_SECTORS * FS_BLOCKS)
-#define FS_MAGIC 0x4541535446533032UL
+#define FS_MAGIC 0x4541535446533033UL
 #define FS_CACHE_LINES 4
+#define FS_NAME_MAX 27
+#define FS_DEPTH_MAX 4
 
 struct vnode {
     u64 generation;
     usize size;
     u32 base;
     u16 slot;
-    u16 type; /* 1 = file, 0 = empty/deleted */
-    char path[32];
+    u16 type; /* 0 = empty, 1 = file, 2 = directory */
 };
 static struct vnode nodes[FS_SLOTS];
+
+struct dirent {
+    char name[28];
+    u16 slot;
+    u16 type;
+};
+_Static_assert(sizeof(struct dirent) == 32, "directory entry");
 
 /* 文件系统侧计数：挂载、开文件、读写次数、落盘扇区与缓存命中。 */
 struct fs_counters { u64 mounts, opens, reads, writes, sectors, hits, misses; };
@@ -32,8 +41,7 @@ static struct fs_counters fs_counts;
 struct record {
     u64 magic, generation, size;
     u32 base, type;
-    char path[32];
-    u8 padding[512 - 64];
+    u8 padding[512 - 32];
 };
 _Static_assert(sizeof(struct record) == 512, "disk record");
 
@@ -48,7 +56,7 @@ static void cache_invalidate(u64 base) {
             cache[i].valid = false;
 }
 
-/* 4 KiB 块缓存：4 行，轮转替换。写路径是 write-through，缓存和磁盘保持一致。 */
+/* 4 KiB 块缓存：4 行，轮转替换。写路径 write-through，缓存与磁盘一致。 */
 static u8 *cache_get(u64 sector) {
     for (unsigned i = 0; i < FS_CACHE_LINES; ++i)
         if (cache[i].valid && cache[i].sector == sector) {
@@ -80,7 +88,6 @@ static int persist(struct vnode *v) {
         .magic = FS_MAGIC, .generation = gen, .size = v->size,
         .base = v->base, .type = v->type,
     };
-    memcpy(r.path, v->path, sizeof(r.path));
     if (block_write(2 * v->slot + (gen & 1), &r)) return -K_EINVAL;
     ++fs_counts.sectors;
     v->generation = gen;
@@ -97,31 +104,165 @@ int vfs_init(void) {
             ++fs_counts.sectors;
             if (r.magic != FS_MAGIC) continue;
             if (r.generation <= nodes[slot].generation) continue;
-            if (r.type > 1) continue;
-            if (r.type == 1) {
-                if (r.size > FS_MAX_SIZE ||
-                    r.base != FS_DATA_BASE + slot * FS_SLOT_SECTORS ||
-                    r.path[0] != '/' || r.path[31]) continue;
-            }
+            if (r.type > 2) continue;
+            u32 base = FS_DATA_BASE + slot * FS_SLOT_SECTORS;
+            if (r.type != 0 && (r.size > FS_MAX_SIZE || r.base != base)) continue;
             struct vnode *n = &nodes[slot];
             n->slot = (u16)slot;
-            n->base = FS_DATA_BASE + slot * FS_SLOT_SECTORS;
+            n->base = base;
             n->type = (u16)r.type;
             n->size = r.type ? r.size : 0;
             n->generation = r.generation;
-            memcpy(n->path, r.path, sizeof(n->path));
-            if (r.type == 0) n->path[0] = 0;
         }
+    }
+    /* 槽 0 固定为根目录；旧盘或首次挂载时创建。 */
+    if (nodes[0].type != 2) {
+        u64 generation = nodes[0].generation;
+        memset(&nodes[0], 0, sizeof(nodes[0]));
+        nodes[0].slot = 0;
+        nodes[0].base = FS_DATA_BASE;
+        nodes[0].type = 2;
+        nodes[0].generation = generation;
+        if (persist(&nodes[0])) return -K_EINVAL;
     }
     mounted = true;
     ++fs_counts.mounts;
     return 0;
 }
 
-static struct vnode *find_node(const char *path) {
-    for (unsigned i = 0; i < FS_SLOTS; ++i)
-        if (nodes[i].type && !strcmp(nodes[i].path, path)) return &nodes[i];
+/* 把路径拆成最多 4 段；只接受 /a/b 形式，拒绝结尾斜杠和空段。 */
+static int split_path(const char *path, char comps[FS_DEPTH_MAX][28], unsigned *count) {
+    if (!path || path[0] != '/') return -K_EINVAL;
+    const char *p = path + 1;
+    unsigned n = 0;
+    if (!*p) { *count = 0; return 0; }
+    while (*p) {
+        const char *start = p;
+        while (*p && *p != '/') ++p;
+        usize len = (usize)(p - start);
+        if (!len || len > FS_NAME_MAX || n == FS_DEPTH_MAX) return -K_EINVAL;
+        memcpy(comps[n], start, len);
+        comps[n][len] = 0;
+        ++n;
+        if (*p == '/') {
+            ++p;
+            if (!*p) return -K_EINVAL;
+        }
+    }
+    *count = n;
+    return 0;
+}
+
+static bool dir_lookup(struct vnode *dir, const char *name, u16 *slot, u16 *type) {
+    for (usize off = 0; off + sizeof(struct dirent) <= dir->size; off += sizeof(struct dirent)) {
+        u64 sector = dir->base + (off / FS_BLOCK_SIZE) * FS_BLOCK_SECTORS;
+        u8 *data = cache_get(sector);
+        if (!data) return false;
+        struct dirent *e = (struct dirent *)(data + off % FS_BLOCK_SIZE);
+        if (e->name[0] && !strcmp(e->name, name)) {
+            *slot = e->slot;
+            *type = e->type;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool dir_empty(struct vnode *dir) {
+    for (usize off = 0; off + sizeof(struct dirent) <= dir->size; off += sizeof(struct dirent)) {
+        u64 sector = dir->base + (off / FS_BLOCK_SIZE) * FS_BLOCK_SECTORS;
+        u8 *data = cache_get(sector);
+        if (!data) return false;
+        struct dirent *e = (struct dirent *)(data + off % FS_BLOCK_SIZE);
+        if (e->name[0]) return false;
+    }
+    return true;
+}
+
+static int dir_add(struct vnode *dir, const char *name, u16 slot, u16 type) {
+    usize off = dir->size;
+    if (off + sizeof(struct dirent) > FS_MAX_SIZE) return -K_ENOSPC;
+    u64 sector = dir->base + (off / FS_BLOCK_SIZE) * FS_BLOCK_SECTORS;
+    u8 *data = cache_get(sector);
+    if (!data) return -K_EINVAL;
+    struct dirent *e = (struct dirent *)(data + off % FS_BLOCK_SIZE);
+    memset(e, 0, sizeof(*e));
+    usize len = strlen(name);
+    if (len > FS_NAME_MAX) return -K_EINVAL;
+    memcpy(e->name, name, len + 1);
+    e->slot = slot;
+    e->type = type;
+    if (data_write_many(sector, data, FS_BLOCK_SECTORS)) return -K_EINVAL;
+    dir->size = off + sizeof(struct dirent);
+    return persist(dir) ? -K_EINVAL : 0;
+}
+
+static bool dir_remove(struct vnode *dir, const char *name) {
+    for (usize off = 0; off + sizeof(struct dirent) <= dir->size; off += sizeof(struct dirent)) {
+        u64 sector = dir->base + (off / FS_BLOCK_SIZE) * FS_BLOCK_SECTORS;
+        u8 *data = cache_get(sector);
+        if (!data) return false;
+        struct dirent *e = (struct dirent *)(data + off % FS_BLOCK_SIZE);
+        if (e->name[0] && !strcmp(e->name, name)) {
+            e->name[0] = 0;
+            return data_write_many(sector, data, FS_BLOCK_SECTORS) == 0;
+        }
+    }
+    return false;
+}
+
+static struct vnode *alloc_node(u16 type) {
+    for (unsigned i = 1; i < FS_SLOTS; ++i) {
+        if (nodes[i].type) continue;
+        u64 generation = nodes[i].generation;
+        struct vnode *n = &nodes[i];
+        memset(n, 0, sizeof(*n));
+        n->slot = (u16)i;
+        n->base = FS_DATA_BASE + i * FS_SLOT_SECTORS;
+        n->type = type;
+        n->generation = generation;
+        cache_invalidate(n->base);
+        if (persist(n)) {
+            memset(n, 0, sizeof(*n));
+            return NULL;
+        }
+        return n;
+    }
     return NULL;
+}
+
+static void free_node(struct vnode *n) {
+    cache_invalidate(n->base);
+    n->type = 0;
+    n->size = 0;
+    persist(n);
+}
+
+/* 沿路径走；create 只对最后一段生效，type 是新节点的类型。 */
+static int walk_path(const char *path, bool create, u16 type, struct vnode **result) {
+    char comps[FS_DEPTH_MAX][28];
+    unsigned count = 0;
+    int rc = split_path(path, comps, &count);
+    if (rc) return rc;
+    struct vnode *cur = &nodes[0];
+    if (count == 0) { *result = cur; return 0; }
+    for (unsigned i = 0; i < count; ++i) {
+        if (cur->type != 2) return -K_EINVAL;
+        u16 slot, ctype;
+        if (dir_lookup(cur, comps[i], &slot, &ctype)) {
+            if (i + 1 == count) { *result = &nodes[slot]; return 0; }
+            cur = &nodes[slot];
+            continue;
+        }
+        if (!create || i + 1 != count) return -K_ENOENT;
+        struct vnode *node = alloc_node(type);
+        if (!node) return -K_ENOSPC;
+        rc = dir_add(cur, comps[i], node->slot, type);
+        if (rc) { free_node(node); return rc; }
+        *result = node;
+        return 0;
+    }
+    return -K_EINVAL;
 }
 
 static int open_node(const char *path, struct vnode **result, bool create) {
@@ -129,51 +270,46 @@ static int open_node(const char *path, struct vnode **result, bool create) {
     ++fs_counts.opens;
     if (!result) return -K_EINVAL;
     *result = NULL;
-    if (!path || path[0] != '/' || !path[1]) return -K_EINVAL;
-    usize len = strlen(path);
-    if (len >= sizeof(nodes[0].path)) return -K_EINVAL;
-    for (usize i = 1; i < len; ++i)
-        if (path[i] == '/') return -K_EINVAL;
-    struct vnode *node = find_node(path);
-    if (node) {
-        *result = node;
-        return 0;
-    }
-    if (!create) return -K_ENOENT;
-    for (unsigned i = 0; i < FS_SLOTS; ++i) {
-        if (nodes[i].type) continue;
-        u64 generation = nodes[i].generation;
-        node = &nodes[i];
-        memset(node, 0, sizeof(*node));
-        node->slot = (u16)i;
-        node->base = FS_DATA_BASE + i * FS_SLOT_SECTORS;
-        node->type = 1;
-        node->generation = generation;
-        memcpy(node->path, path, len + 1);
-        cache_invalidate(node->base);
-        if (persist(node)) {
-            memset(node, 0, sizeof(*node));
-            return -K_EINVAL;
-        }
-        *result = node;
-        return 0;
-    }
-    return -K_ENOSPC;
+    struct vnode *node;
+    int rc = walk_path(path, create, 1, &node);
+    if (rc) return rc;
+    if (node->type != 1) return -K_EINVAL;
+    *result = node;
+    return 0;
+}
+
+int vfs_mkdir(const char *path) {
+    if (vfs_init()) return -K_EINVAL;
+    struct vnode *node;
+    int rc = walk_path(path, false, 0, &node);
+    if (rc == 0) return node->type == 2 ? 0 : -K_EINVAL;
+    return walk_path(path, true, 2, &node);
 }
 
 int vfs_unlink(const char *path) {
     if (vfs_init()) return -K_EINVAL;
-    struct vnode *node = find_node(path ? path : "");
-    if (!node) return -K_ENOENT;
-    cache_invalidate(node->base);
-    node->type = 0;
-    node->size = 0;
-    node->path[0] = 0;
-    return persist(node) ? -K_EINVAL : 0;
+    char comps[FS_DEPTH_MAX][28];
+    unsigned count = 0;
+    int rc = split_path(path, comps, &count);
+    if (rc || !count) return -K_EINVAL;
+    struct vnode *dir = &nodes[0];
+    for (unsigned i = 0; i + 1 < count; ++i) {
+        u16 slot, type;
+        if (dir->type != 2 || !dir_lookup(dir, comps[i], &slot, &type) || type != 2)
+            return -K_ENOENT;
+        dir = &nodes[slot];
+    }
+    u16 slot, type;
+    if (!dir_lookup(dir, comps[count - 1], &slot, &type)) return -K_ENOENT;
+    struct vnode *node = &nodes[slot];
+    if (node->type == 2 && !dir_empty(node)) return -K_EINVAL;
+    if (!dir_remove(dir, comps[count - 1])) return -K_ENOENT;
+    free_node(node);
+    return 0;
 }
 
 i64 file_read(struct file_handle *f, void *dst, usize len) {
-    if (!f || !f->node || !f->node->type) return -K_EBADF;
+    if (!f || !f->node || f->node->type != 1) return -K_EBADF;
     ++fs_counts.reads;
     if (f->offset >= f->node->size) return 0;
     usize n = len;
@@ -194,7 +330,8 @@ i64 file_read(struct file_handle *f, void *dst, usize len) {
     return (i64)done;
 }
 
-i64 file_write(struct file_handle *f, const void *src, usize len) {    if (!f || !f->node || !f->node->type) return -K_EBADF;
+i64 file_write(struct file_handle *f, const void *src, usize len) {
+    if (!f || !f->node || f->node->type != 1) return -K_EBADF;
     ++fs_counts.writes;
     if (len > FS_MAX_SIZE - f->offset) return -K_ENOSPC;
     const u8 *in = src;
@@ -220,16 +357,29 @@ i64 file_write(struct file_handle *f, const void *src, usize len) {    if (!f ||
 }
 
 i64 file_seek(struct file_handle *f, usize offset) {
-    if (!f || !f->node || !f->node->type) return -K_EBADF;
+    if (!f || !f->node || f->node->type != 1) return -K_EBADF;
     if (offset > f->node->size) return -K_EINVAL;
     f->offset = offset;
     return (i64)offset;
 }
 
-int vfs_list(void) {
+int vfs_list(const char *path) {
     if (vfs_init()) return -K_EINVAL;
-    for (unsigned i = 0; i < FS_SLOTS; ++i)
-        if (nodes[i].type) printk("%s %lu\n", nodes[i].path, nodes[i].size);
+    struct vnode *dir = &nodes[0];
+    if (path && path[0]) {
+        int rc = walk_path(path, false, 0, &dir);
+        if (rc) return rc;
+        if (dir->type != 2) return -K_EINVAL;
+    }
+    bool root = dir == &nodes[0];
+    for (usize off = 0; off + sizeof(struct dirent) <= dir->size; off += sizeof(struct dirent)) {
+        u64 sector = dir->base + (off / FS_BLOCK_SIZE) * FS_BLOCK_SECTORS;
+        u8 *data = cache_get(sector);
+        if (!data) return -K_EINVAL;
+        struct dirent *e = (struct dirent *)(data + off % FS_BLOCK_SIZE);
+        if (!e->name[0]) continue;
+        printk("%s%s\n", root ? "/" : "", e->name);
+    }
     return 0;
 }
 

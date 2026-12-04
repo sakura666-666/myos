@@ -71,7 +71,11 @@ $(BUILD)/fstest.elf: user/fstest.c user/memory.ld
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) -O2 -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o $@ $<
 
-USER_APPS := diskhello.elf shell.elf memory.elf memstress.elf fstest.elf counter.elf
+$(BUILD)/dirtest.elf: user/dirtest.c user/memory.ld
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) -O2 -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o $@ $<
+
+USER_APPS := diskhello.elf shell.elf memory.elf memstress.elf fstest.elf dirtest.elf counter.elf
 $(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS))
 	tar --format=ustar -cf $@ -C $(BUILD) $(USER_APPS)
 
