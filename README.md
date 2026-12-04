@@ -262,3 +262,70 @@ AI 生成内容应由参赛者阅读、验证并持续维护。本文件只记�
 | 初始导入 | 骨架工程 | Codex | 项目结构、可启动基础实现和教程 | 在自己的 Ubuntu 执行 make test，并逐模块理解 |
 
 如引入其他项目代码，请单独记录许可、原作者、具体文件和修改范围。工程最终许可证由项目所有者结合实际引入材料选择；这里没有替你指定整个比赛作品的许可证。
+
+## try2 实现借鉴与性能验证
+
+以完整测试合并提交 `882b54990cfd45c56429dfb4e0f8801a487b6982` 为基线，`try2` 对照固定在 `246b2205529a7592dae7b484b7b60d51fdc2076e`。建议合回 `d9dff78` 的文件提交优化，并保留配套测试。收益集中在同步写入、创建和含写操作的混合负载。
+
+### 选择与实现
+
+基线 `make test TEST_REPEAT=2` 六个套件通过。随后单跑 `make test-fs TEST_REPEAT=1` 定位，8 个小文件上各 1,024 次调用的均值为 1 KiB 写 712.94 µs、读 8.41 µs，64 B 写 582.40 µs、读 5.92 µs。热读从内存取数，两种尺寸的写都要提交完整副本。优先验证的假设是减少一次串行设备等待可以降低同步写延迟。[定位逐项数据](user/tests/results/try1-payload/focus.csv)
+
+| 采用的机制 | 借鉴来源和适配方式 | 保留的行为与验证 |
+| --- | --- | --- |
+| 合并非活动副本的两个连续数据扇区 | `try2` 提交 `ae131ce` 的 `kernel/drivers/block/virtio.c:data_write_many` 按扇区数批量写。本分支适配重写，在同文件增加固定 1,024 B 的 `data_write_pair`，在 `kernel/include/compat/stubs.h` 声明，由 `kernel/fs/ramfs.c:persist` 调用。复用 `try1` 已有按字节计数的 `transfer`。 | 每次提交从三个请求降到两个。旧格式、双副本、代数、根目录 16 槽、1 KiB 上限和内存热读路径均保留。数据请求成功后才写元数据，两者成功后才发布内存版本。两套完整回归、双向重启和下表的同负载写入共同验证。 |
+
+### 未采用的候选项
+
+- **子目录**。在 `try2` 的 `kernel/fs/ramfs.c`，路径遍历依赖持久化目录项和块缓存。`try1` 从内存槽按完整根路径查找。这次保留后者；四文件轮读的六轮实测见下表。
+- **seek**。`file_seek` 可以在现有文件长度内重新定位，是独立的接口能力。共同用例从偏移零开始，没有衡量它的应用收益。
+- **unlink**。`vfs_unlink` 会修改父目录并释放节点。移植还需定义已打开句柄与槽复用的语义。共同负载没有删除操作，收益未证实。
+- **64 KiB 文件**。`183f92d` 引入每槽 16 个 4 KiB 块。按 `try2` 当前布局，16 槽占用扇区 1152–3199。按 `try1` 的 `kernel/include/mm/vm.h`，交换区从 128 起，每进程 256 页、每页 8 扇区；仅槽 0 的第 128 页就从 1152 开始。文件系统魔数也由末字节 `31` 变为 `33`（十六进制），元数据结构不同。保留旧布局；本分支没有引入或验证 64 KiB 边界、子目录操作或删除能力。
+- **换页与通用块 I/O**。`try1` 已有 `swap_transfer_page`、`swap_read_block` 和 `swap_zero_range`，设备层已有多扇区传输。此次只调整文件提交调用点及其固定长度入口，保留换页与调度策略。内存、调度、裸盘均运行完整回归；这些模块的性能收益未证实。
+
+### 六轮交替测量
+
+QEMU 5.1.0，RISC-V `virt`、单核、128 MiB、数据盘 `cache=writethrough`。每个版本的每个用例独立启动，使用新的 16 MiB 临时数据镜像。比较器核对三个版本的共同来宾 ELF 哈希，每轮轮转版本起点，偶数轮反转用例顺序。整文件用例在四个文件间轮换，512 次写和 512 次读分别累计系统调用时间，每次读取逐字节校验。混合端到端速率和分项调用延迟各按自己的计时边界统计。[逐轮 CSV，含内核与来宾哈希](user/tests/results/try1-payload/rounds.csv)
+
+下表为中位数 [最小值, 最大值]。百分比是实验版中位数相对 `try1` 的变化，末列按同轮有利方向计数。ms 和 µs/op 越低越好，ops/s 越高越好。
+
+| 指标 | try1 | 实验版 | try2 | 变化 | 实验版占优 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `fs_write` (ms) | 309.53 [302.15, 405.85] | 211.50 [198.43, 216.57] | 237.10 [222.90, 248.92] | -31.7% | 6/6 |
+| `fs_read` (ms) | 4.08 [3.78, 4.47] | 3.85 [3.36, 4.70] | 33.00 [32.10, 40.40] | -5.5% | 4/6 |
+| `fs_create` (ops/s) | 984 [759, 1079] | 1409 [1311, 1500] | 1319 [1277, 1609] | +43.3% | 6/6 |
+| `fs_openhit` (ops/s) | 153785 [148414, 169016] | 168085 [151538, 176558] | 137091 [127135, 146127] | +9.3% | 5/6 |
+| `fs_openmiss` (ops/s) | 151086 [131205, 160844] | 153770 [146646, 169363] | 132529 [119892, 142056] | +1.8% | 3/6 |
+| `fs_mixed` (ops/s) | 5129 [4340, 5978] | 7884 [6740, 8786] | 5789 [5478, 6349] | +53.7% | 6/6 |
+| `fs_mixed_read64` (us/op) | 7.25 [6.73, 8.39] | 6.97 [6.34, 7.33] | 41.69 [38.24, 44.06] | -3.9% | 4/6 |
+| `fs_mixed_read1024` (us/op) | 8.76 [7.87, 9.14] | 8.25 [7.63, 9.04] | 41.36 [36.92, 42.97] | -5.8% | 4/6 |
+| `fs_mixed_write64` (us/op) | 700.40 [590.80, 817.89] | 427.86 [392.88, 510.76] | 468.38 [429.22, 508.22] | -38.9% | 6/6 |
+| `fs_mixed_write1024` (us/op) | 684.20 [580.96, 832.34] | 423.38 [364.68, 500.93] | 458.95 [416.08, 479.48] | -38.1% | 6/6 |
+
+十个指标中没有中位数向不利方向变化。1 KiB 轮读有两轮较慢，最慢 4.70 ms 超过基线最慢的 4.47 ms；命中查找一轮、缺失查找三轮、两种混合读各两轮较慢。读和查找的区间重叠，性能提升未证实。六轮中，整文件写、创建、两种混合写及混合总吞吐始终占优。创建每轮只计八次，不据此推断尾延迟。
+
+[基线完整回归](user/tests/results/try1-payload/baseline.log) · [实验版完整回归](user/tests/results/try1-payload/opt-regression.log) · [基线文件专项](user/tests/results/try1-payload/fs-focus.log) · [三方对照日志](user/tests/results/try1-payload/compare.log) · [跨版本重启](user/tests/results/try1-payload/reboot.log)。跨版本测试在新临时盘上让首个内核写入计数 1，关机后另一内核读回并更新为 2，两个方向分别验证。覆盖正常关机重启；突然断电恢复未测。
+
+### 复现
+
+在已有实验分支的仓库根目录执行。工作树、构建产物、数据镜像与现有工作区隔离。比较器会拒绝覆盖已有 CSV。
+
+```sh
+git fetch origin refs/heads/try1:refs/remotes/origin/try1 refs/heads/try2:refs/remotes/origin/try2 \
+  refs/heads/perf/try1-integrate-try2:refs/remotes/origin/perf/try1-integrate-try2
+run=$(mktemp -d)
+git worktree add --detach "$run/base" 882b549
+git worktree add --detach "$run/opt" origin/perf/try1-integrate-try2
+git worktree add --detach "$run/try2" 246b220
+make -C "$run/base" test TEST_REPEAT=2
+make -C "$run/base" test-fs TEST_REPEAT=1
+make -C "$run/opt" test TEST_REPEAT=2
+for v in base opt try2; do make -C "$run/$v" build-compare-all || exit 1; done
+cd "$run/opt"
+python3 user/tests/host/compare_all.py --area filesystem --repeat 6 \
+  --target try1=../base/build-compare/kernel.elf --target opt=build-compare/kernel.elf \
+  --target try2=../try2/build-compare/kernel.elf --csv ../rounds.csv
+python3 user/tests/host/fs_reboot_compat.py ../base/build/kernel.elf build/kernel.elf
+```
+
+上述命令假定 GitHub 远端名为 `origin`。本次运行机上 GitHub 远端名为 `github`。
