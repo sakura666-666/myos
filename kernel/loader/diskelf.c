@@ -3,8 +3,16 @@
 #include <compat/stubs.h>
 #include <kernel/error.h>
 #include <lib/string.h>
+#include <loader/observe.h>
 #include <mm/page.h>
 #include <mm/vm.h>
+
+/* 单核运行，监视器在同步运行命令期间持有计数缓冲区。 */
+static struct loader_counts *observer;
+
+void loader_observe(struct loader_counts *counts) {
+    observer = counts;
+}
 
 /* Read a regular file in the root of the USTAR boot volume. */
 struct disk_file { u64 sector, size; };
@@ -21,6 +29,7 @@ static bool octal(const u8 *s, unsigned n, u64 *value) {
     return i == n;
 }
 static int lookup(const char *name, struct disk_file *file) {
+    if (observer) ++observer->lookups;
     u8 h[512];
     usize n = strlen(name);
     if (!n || n >= 100) return -K_EINVAL;
@@ -28,12 +37,14 @@ static int lookup(const char *name, struct disk_file *file) {
     static char last_name[100];
     static struct disk_file last_file;
     if (!strcmp(last_name, name)) {
+        if (observer) ++observer->cache_hits;
         *file = last_file;
         return 0;
     }
     for (u64 sector = 0; ; ) {
         int rc = block_read(sector, h);
         if (rc) return rc;
+        if (observer) ++observer->archive_headers;
         if (!h[0]) return -K_ENOENT;
         u64 size, expected, sum = 0;
         if (memcmp(h + 257, "ustar", 5) || !octal(h + 124, 12, &size) ||
@@ -56,6 +67,7 @@ static int read_at(const struct disk_file *f, u64 off, void *dst, usize len) {
     while (len) {
         int rc = block_read(f->sector + off / 512, buf);
         if (rc) return rc;
+        if (observer) ++observer->elf_sectors;
         usize n = 512 - off % 512;
         if (n > len) n = len;
         memcpy(dst, buf + off % 512, n);
@@ -126,6 +138,7 @@ int disk_load_elf(const char *name, u8 *page, uptr base, uptr *entry, unsigned s
         loaded = true;
     }
     if (!loaded) return -K_EINVAL;
+    if (observer) ++observer->loaded;
     *entry = e.entry;
     return 0;
 }

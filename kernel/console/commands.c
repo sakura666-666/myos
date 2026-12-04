@@ -11,6 +11,7 @@
 #include <lib/panic.h>
 #include <arch/riscv/csr.h>
 #include <boot/info.h>
+#include <loader/observe.h>
 #include <mm/page.h>
 #include <mm/mem_bench.h>
 #include <mm/vm.h>
@@ -18,10 +19,25 @@
 #include <drivers/block/disk_bench.h>
 #include <platform/power.h>
 #include <lib/string.h>
+static void explain_run(const char *name) {
+    struct loader_counts counts = {0};
+    loader_observe(&counts);
+    i64 result = user_run_disk(name);
+    loader_observe(NULL);
+    printk("[explain] program=%s result=%ld\n", name, result);
+    printk("[archive] lookups=%lu cache_hits=%lu headers_read=%lu\n",
+           counts.lookups, counts.cache_hits, counts.archive_headers);
+    printk("[elf] sectors_read=%lu images_loaded=%lu\n", counts.elf_sectors, counts.loaded);
+}
+
 /* 把串口输入的一条完整命令分派给对应子系统。 */
 static void execute(const char *line) {
     if (!strcmp(line, "help"))
-        printk("help info mem test trap run <hello|file.elf> schedbench <cpu|blocking> membench <alloc|mixed|sequential> procbench <file.elf> memreclaim memobserve <file.elf> memobserve-single <file.elf> diskbench <seq|rand4|rand8|mixed|soak> halt\n");
+        printk("help info mem test trap run <hello|file.elf> explain <file.elf> schedbench <cpu|blocking> membench <alloc|mixed|sequential> procbench <file.elf> memreclaim memobserve <file.elf> memobserve-single <file.elf> diskbench <seq|rand4|rand8|mixed|soak> halt\n");
+    else if (!strcmp(line, "explain") || !strcmp(line, "explain "))
+        printk("usage: explain <file.elf>\n");
+    else if (strlen(line) > 8 && !memcmp(line, "explain ", 8))
+        explain_run(line + 8);
     else if (!strcmp(line, "run hello")) {
         i64 status = user_run_hello();
         printk("[run] exit=%ld\n", status);
