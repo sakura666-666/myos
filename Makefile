@@ -35,7 +35,7 @@ OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(SOURCES_C)) $(patsubst %.S,$(BUILD)/%.o
 QEMU_ARGS := -machine virt -m 128M -smp 1 -bios none -kernel $(BUILD)/kernel.elf \
 -display none -serial stdio -monitor none -no-reboot
 
-.PHONY: all check-tools run test test-mem test-sched debug gdb clean disasm help
+.PHONY: all check-tools run test test-mem test-sched test-fs debug gdb clean disasm help
 all: $(BUILD)/kernel.elf $(BUILD)/boot.tar
 	@printf "内核已就绪：%s\n" "$<"
 
@@ -110,8 +110,24 @@ $(PROC_TARGETS): $(TEST_ROOT)/guest/sched_load.c user/user.ld Makefile | check-t
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) -DSCHED_LOAD=$(SCHED_LOAD) $(subst user/memory.ld,user/user.ld,$(MEMTEST_CFLAGS)) -o $@ $<
 
+FS_APPS := fsseq fsmeta fsmixed fscl1 fscl2 fscl4 fsclwork
+FS_TARGETS := $(addprefix $(BUILD)/,$(addsuffix .elf,$(FS_APPS)))
+$(BUILD)/fsseq.elf: FILEBENCH_CASE := 0
+$(BUILD)/fsmeta.elf: FILEBENCH_CASE := 1
+$(BUILD)/fsmixed.elf: FILEBENCH_CASE := 2
+$(addprefix $(BUILD)/,fsseq.elf fsmeta.elf fsmixed.elf): $(TEST_ROOT)/guest/files_bench.c user/memory.ld Makefile | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(filter-out -O2,$(MEMTEST_CFLAGS)) -Os -fno-builtin -DFILEBENCH_CASE=$(FILEBENCH_CASE) -o $@ $<
+$(BUILD)/fscl1.elf: FS_CLIENTS := 1
+$(BUILD)/fscl2.elf: FS_CLIENTS := 2
+$(BUILD)/fscl4.elf: FS_CLIENTS := 4
+$(BUILD)/fsclwork.elf: FS_CLIENTS := 0
+$(addprefix $(BUILD)/,fscl1.elf fscl2.elf fscl4.elf fsclwork.elf): $(TEST_ROOT)/guest/fs_clients.c user/user.ld Makefile | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(subst user/memory.ld,user/user.ld,$(MEMTEST_CFLAGS)) -fno-builtin -DFS_CLIENTS=$(FS_CLIENTS) -o $@ $<
+
 USER_APPS := diskhello.elf shell.elf memory.elf memseq.elf counter.elf \
-memory-full.elf memory-dirty.elf membhot.elf membadj.elf membskip.elf membsolo.elf membmix.elf membscan.elf $(notdir $(PROC_TARGETS))
+memory-full.elf memory-dirty.elf membhot.elf membadj.elf membskip.elf membsolo.elf membmix.elf membscan.elf $(notdir $(PROC_TARGETS)) $(notdir $(FS_TARGETS))
 $(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS)) Makefile
 	tar --format=ustar -cf $@ -C $(BUILD) $(USER_APPS)
 
@@ -140,21 +156,31 @@ $(PYTHON) -u $(TEST_ROOT)/host/mem_bench.py $(TEST_ARGS) || status=1; \
 $(PYTHON) -u $(TEST_ROOT)/host/mem_strategies.py $(TEST_ARGS) || status=1; \
 test "$$status" -eq 0
 endef
+define run_fs_tests
+status=0; \
+$(PYTHON) -u $(TEST_ROOT)/host/fs_bench.py $(TEST_ARGS) || status=1; \
+$(PYTHON) -u $(TEST_ROOT)/host/fs_clients.py $(TEST_ARGS) || status=1; \
+test "$$status" -eq 0
+endef
 test: all
 	@status=0; \
-	printf '\n[1/4] 启动、功能回归与换页性能\n'; \
+	printf '\n[1/5] 启动、功能回归与换页性能\n'; \
 	$(PYTHON) -u $(TEST_ROOT)/host/smoke.py $(TEST_ARGS) --performance || status=1; \
-	printf '\n[2/4] 内存正确性与边界回归\n'; \
+	printf '\n[2/5] 内存正确性与边界回归\n'; \
 	$(PYTHON) -u $(TEST_ROOT)/host/mem_regress.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf" || status=1; \
-	printf '\n[3/4] 进程调度性能\n'; \
+	printf '\n[3/5] 进程调度性能\n'; \
 	( $(run_process_tests) ) || status=1; \
-	printf '\n[4/4] 内存管理性能\n'; \
+	printf '\n[4/5] 内存管理性能\n'; \
 	( $(run_memory_tests) ) || status=1; \
+	printf '\n[5/5] 文件系统性能\n'; \
+	( $(run_fs_tests) ) || status=1; \
 	if [ "$$status" -eq 0 ]; then printf '\n[全套通过] 所有测试套件完成。\n'; \
 	else printf '\n[全套失败] 至少一个套件失败，请查看对应阶段。\n'; fi; \
 	exit $$status
 test-sched: all
 	@$(run_process_tests)
+test-fs: all
+	@$(run_fs_tests)
 test-mem: all
 	@$(run_memory_tests)
 debug: all
@@ -167,5 +193,5 @@ disasm: all
 clean:
 	rm -rf -- $(BUILD)
 help:
-	@printf '%s\n' 'make         编译内核' 'make run     编译并启动 QEMU（输入 halt 退出）' 'make test    编译并运行全部测试：功能与边界回归、换页、调度、内存' 'make test-mem  仅运行内存管理性能专项' 'make test-sched  仅运行进程与调度性能专项' 'make debug   启动 QEMU 等待调试器' 'make gdb     连接调试器' 'make disasm  生成反汇编' 'make clean   清理构建产物' 'make V=1     显示完整编译命令'
+	@printf '%s\n' 'make         编译内核' 'make run     编译并启动 QEMU（输入 halt 退出）' 'make test    编译并运行全部测试：功能与边界回归、换页、调度、内存、文件系统' 'make test-mem  仅运行内存管理性能专项' 'make test-sched  仅运行进程与调度性能专项' 'make test-fs  仅运行文件系统性能专项' 'make debug   启动 QEMU 等待调试器' 'make gdb     连接调试器' 'make disasm  生成反汇编' 'make clean   清理构建产物' 'make V=1     显示完整编译命令'
 -include $(OBJECTS:.o=.d)
