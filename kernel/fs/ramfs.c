@@ -45,7 +45,9 @@ static int persist(struct vnode *slot,struct vnode *next) {
     u64 sector=(slot-nodes)*6+(gen%2)*3;
     struct record r={.magic=FS_MAGIC,.generation=gen,.size=next->size};
     memcpy(r.path,next->path,32);
-    if (block_write(sector+1,next->data) || block_write(sector+2,next->data+512) || block_write(sector,&r)) return -K_EINVAL;
+    _Static_assert(sizeof(next->data) == 2 * 512, "two payload sectors per bank");
+    if (data_write_pair(sector + 1, next->data) || block_write(sector, &r))
+        return -K_EINVAL;
     /* 磁盘提交已成功，此时才让后续读取看到新版本。 */
     next->generation=gen; *slot=*next;
     return 0;

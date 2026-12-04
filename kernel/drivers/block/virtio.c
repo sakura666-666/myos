@@ -110,6 +110,12 @@ int block_write(u64 sector, const void *buf) {
     dev=&devices[1]; return transfer(sector,(void *)buf,true,512);
 }
 
+/* 一次完成两个相邻数据扇区，调用者可在成功后单独提交元数据。 */
+int data_write_pair(u64 sector, const void *buffer) {
+    dev = &devices[1];
+    return transfer(sector, (void *)buffer, true, 2 * 512);
+}
+
 /* 换页在数据盘上连续存放八个扇区，一次提交整页。 */
 int swap_transfer_page(u64 sector, void *page, bool write) {
     dev = &devices[1];
