@@ -48,6 +48,8 @@ struct file_handle {
 i64 file_read(struct file_handle *file, void *dst, usize len);
 i64 file_write(struct file_handle *file, const void *src, usize len);
 int vfs_list(void);
+int vfs_checkpoint(const char *path);
+int vfs_recover(const char *source, const char *destination);
 int vfs_init(void);
 int vfs_lookup(const char *path, struct vnode **result);
 int vfs_open(const char *path, struct vnode **result);

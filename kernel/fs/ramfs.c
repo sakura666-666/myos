@@ -4,6 +4,7 @@
 #include <compat/stubs.h>
 #include <kernel/error.h>
 #include <lib/string.h>
+#include <mm/vm.h>
 
 /* Root-only RAM filesystem. A successful create reserves a directory slot. */
 struct vnode {
@@ -82,6 +83,7 @@ static int open_node(const char *path, struct vnode **result, bool create) {
 
 i64 file_read(struct file_handle *f, void *dst, usize len) {
     if (!f || !f->node) return -K_EBADF;
+    if (f->offset >= f->node->size) return 0;
     usize left = f->node->size - f->offset;
     if (len > left) len = left;
     memcpy(dst, f->node->data + f->offset, len);
@@ -108,3 +110,99 @@ int vfs_list(void) {
 
 int vfs_open(const char *path, struct vnode **result) { return open_node(path,result,true); }
 int vfs_lookup(const char *path, struct vnode **result) { return open_node(path,result,false); }
+
+/* A recovery point uses sectors outside the live file banks and below swap. */
+#define POINT_BASE 96UL
+#define POINT_MAGIC 0x4553545250433031UL
+_Static_assert(sizeof(nodes) / sizeof(nodes[0]) * 6 <= POINT_BASE, "live file overlap");
+_Static_assert(POINT_BASE + 6 <= SWAP_SECTOR(0, 0), "swap overlap");
+struct point_header {
+    u64 magic, generation;
+    u32 size;
+    char path[32];
+    u32 crc;
+    u8 reserved[456];
+};
+_Static_assert(sizeof(struct point_header) == 512, "point sector");
+struct point {
+    struct point_header header;
+    u8 data[1024];
+};
+static u32 crc_bytes(u32 crc, const u8 *data, usize length) {
+    while (length--) {
+        crc ^= *data++;
+        for (unsigned bit = 0; bit < 8; ++bit)
+            crc = (crc >> 1) ^ ((0U - (crc & 1U)) & 0xedb88320U);
+    }
+    return crc;
+}
+static u32 point_crc(struct point *p) {
+    u32 crc = crc_bytes(~0U, (const u8 *)&p->header, __builtin_offsetof(struct point_header, crc));
+    return ~crc_bytes(crc, p->data, sizeof(p->data));
+}
+
+/* Read both seals. Device errors abort; an invalid seal cannot outrank a valid one. */
+static int read_point(struct point *best) {
+    static const struct point_header empty;
+    bool occupied = false;
+    best->header.generation = 0;
+    for (unsigned bank = 0; bank < 2; ++bank) {
+        struct point candidate;
+        struct point_header *h = &candidate.header;
+        u64 sector = POINT_BASE + bank * 3;
+        if (data_read(sector, h)) return -K_EINVAL;
+        if (!memcmp(h, &empty, sizeof(empty))) continue;
+        occupied = true;
+        if (h->magic != POINT_MAGIC || !h->generation || h->generation % 2 != bank ||
+            h->size > sizeof(candidate.data) || h->path[0] != '/' || h->path[31]) continue;
+        if (data_read(sector + 1, candidate.data) ||
+            data_read(sector + 2, candidate.data + 512)) return -K_EINVAL;
+        if (point_crc(&candidate) == h->crc && h->generation > best->header.generation)
+            *best = candidate;
+    }
+    if (best->header.generation) return 0;
+    return occupied ? -K_EINVAL : -K_ENOENT;
+}
+
+int vfs_checkpoint(const char *path) {
+    struct vnode *node;
+    int rc = vfs_lookup(path, &node);
+    if (rc) return rc;
+    struct point p = {0};
+    rc = read_point(&p);
+    if (rc && rc != -K_ENOENT) return rc;
+    u64 generation = p.header.generation + 1;
+    if (!generation) return -K_EINVAL;
+    p.header = (struct point_header){.magic = POINT_MAGIC, .generation = generation,
+                                     .size = node->size};
+    memcpy(p.header.path, node->path, sizeof(p.header.path));
+    memcpy(p.data, node->data, sizeof(p.data));
+    p.header.crc = point_crc(&p);
+    u64 sector = POINT_BASE + generation % 2 * 3;
+    if (data_write_pair(sector + 1, p.data) || block_write(sector, &p.header))
+        return -K_EINVAL;
+    return 0;
+}
+
+/* With a destination, publish a new file in one commit. Never clobber an existing copy. */
+int vfs_recover(const char *source, const char *destination) {
+    struct point p;
+    int rc = read_point(&p);
+    if (rc) return rc;
+    if (strcmp(source, p.header.path)) return -K_ENOENT;
+    const char *path = destination ? destination : source;
+    struct vnode *slot;
+    rc = vfs_lookup(path, &slot);
+    if (destination) {
+        if (!rc) return -K_EEXIST;
+        if (rc != -K_ENOENT) return rc;
+        for (usize i = 0; i < sizeof(nodes) / sizeof(nodes[0]); ++i) {
+            if (!nodes[i].path[0]) { slot = &nodes[i]; break; }
+        }
+        if (!slot) return -K_ENOSPC;
+    } else if (rc) return rc;
+    struct vnode next = {.size = p.header.size};
+    memcpy(next.path, path, strlen(path) + 1);
+    memcpy(next.data, p.data, sizeof(next.data));
+    return persist(slot, &next);
+}
