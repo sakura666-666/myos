@@ -1,0 +1,1727 @@
+make: Entering directory '/home/mzf/competition/clock-ab.rVE3p2/try1'
+  CC  kernel/arch/riscv/trap.c
+  CC  kernel/boot/info.c
+  CC  kernel/boot/start.c
+  CC  kernel/compat/stubs.c
+  CC  kernel/console/commands.c
+  CC  kernel/console/console.c
+  CC  kernel/console/printk.c
+  CC  kernel/debug/selftest.c
+  CC  kernel/drivers/block/compare_disk.c
+  CC  kernel/drivers/block/disk_bench.c
+  CC  kernel/drivers/block/virtio.c
+  CC  kernel/drivers/serial/uart16550.c
+  CC  kernel/fs/ramfs.c
+  CC  kernel/lib/panic.c
+  CC  kernel/lib/spinlock.c
+  CC  kernel/lib/string.c
+  CC  kernel/loader/diskelf.c
+  CC  kernel/main.c
+  CC  kernel/mm/mem_bench.c
+  CC  kernel/mm/page.c
+  CC  kernel/mm/vm.c
+  CC  kernel/platform/qemu_virt/power.c
+  CC  kernel/proc/process.c
+  CC  kernel/proc/proc_profile.c
+  AS  kernel/arch/riscv/context_switch.S
+  AS  kernel/arch/riscv/mtimer.S
+  AS  kernel/arch/riscv/trap_entry.S
+  AS  kernel/arch/riscv/user_entry.S
+  AS  kernel/boot/entry.S
+  AS  user/hello.S
+  LD  build/kernel.elf
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/user.ld -o build/diskhello.elf user/tests/guest/diskhello.S
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/user.ld -o build/shell.elf user/shell.S
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax  -O2 -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o build/memory.elf user/tests/guest/memory.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -DMEMORY_SEQUENTIAL -O2 -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o build/memseq.elf user/tests/guest/memory.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/user.ld -o build/counter.elf user/tests/guest/counter.S
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o build/memory-full.elf user/tests/guest/memreg.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -DMEMREG_DIRTY -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o build/memory-dirty.elf user/tests/guest/memreg.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -DMEM_PERF_CASE=0 -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o build/membhot.elf user/tests/guest/mem_perf.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -DMEM_PERF_CASE=1 -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o build/membadj.elf user/tests/guest/mem_perf.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -DMEM_PERF_CASE=2 -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o build/membskip.elf user/tests/guest/mem_perf.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -DMEM_PERF_CASE=3 -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o build/membsolo.elf user/tests/guest/mem_perf.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -DMEM_PERF_CASE=4 -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o build/membmix.elf user/tests/guest/mem_perf.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -DMEM_PERF_CASE=5 -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o build/membscan.elf user/tests/guest/mem_perf.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -DSCHED_LOAD=0 -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/user.ld -o build/sclife.elf user/tests/guest/sched_load.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -DSCHED_LOAD=1 -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/user.ld -o build/scpressure.elf user/tests/guest/sched_load.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -DSCHED_LOAD=2 -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/user.ld -o build/scsteady.elf user/tests/guest/sched_load.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -DSCHED_LOAD=3 -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/user.ld -o build/scyield.elf user/tests/guest/sched_load.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -DSCHED_LOAD=4 -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/user.ld -o build/sctiny.elf user/tests/guest/sched_load.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -DSCHED_LOAD=5 -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/user.ld -o build/sccpu.elf user/tests/guest/sched_load.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -DSCHED_LOAD=6 -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/user.ld -o build/scywork.elf user/tests/guest/sched_load.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -Os -fno-builtin -DFILEBENCH_CASE=0 -o build/fsseq.elf user/tests/guest/files_bench.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -Os -fno-builtin -DFILEBENCH_CASE=1 -o build/fsmeta.elf user/tests/guest/files_bench.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -Os -fno-builtin -DFILEBENCH_CASE=2 -o build/fsmixed.elf user/tests/guest/files_bench.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/user.ld -fno-builtin -DFS_CLIENTS=1 -o build/fscl1.elf user/tests/guest/fs_clients.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/user.ld -fno-builtin -DFS_CLIENTS=2 -o build/fscl2.elf user/tests/guest/fs_clients.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/user.ld -fno-builtin -DFS_CLIENTS=4 -o build/fscl4.elf user/tests/guest/fs_clients.c
+riscv64-linux-gnu-gcc -march=rv64gc -mabi=lp64 -mcmodel=medany -mno-relax -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/user.ld -fno-builtin -DFS_CLIENTS=0 -o build/fsclwork.elf user/tests/guest/fs_clients.c
+tar --format=ustar -cf build/boot.tar -C build diskhello.elf shell.elf memory.elf memseq.elf counter.elf memory-full.elf memory-dirty.elf membhot.elf membadj.elf membskip.elf membsolo.elf membmix.elf membscan.elf sclife.elf scpressure.elf scsteady.elf scyield.elf sctiny.elf sccpu.elf scywork.elf fsseq.elf fsmeta.elf fsmixed.elf fscl1.elf fscl2.elf fscl4.elf fsclwork.elf
+内核已就绪：build/kernel.elf
+
+[1/6] 启动、功能回归与换页性能
+[进行中 / RUN] 启动冒烟 / Boot Smoke · 独立冒烟：准备内核和临时数据盘 | Prepare the kernel image and temporary disks
+[通过 / PASS] 准备内核和临时数据盘 | Prepare the kernel image and temporary disks
+[进行中 / RUN] 启动冒烟 / Boot Smoke · 独立冒烟：QEMU 启动成功并进入 EastOS 控制台 | Boot reaches the EastOS console
+[通过 / PASS] QEMU 启动成功并进入 EastOS 控制台 | Boot reaches the EastOS console
+[进行中 / RUN] 启动冒烟 / Boot Smoke · 独立冒烟：执行 info，核对内核特性并返回控制台 | Kernel capability probe returns to the console
+[通过 / PASS] 执行 info，核对内核特性并返回控制台 | Kernel capability probe returns to the console
+[进行中 / RUN] 启动冒烟 / Boot Smoke · 独立冒烟：执行 halt，核对关机标记与 QEMU 退出码 0 | Graceful shutdown with QEMU exit status 0
+[通过 / PASS] 执行 halt，核对关机标记与 QEMU 退出码 0 | Graceful shutdown with QEMU exit status 0
+[进行中 / RUN] 启动冒烟 / Boot Smoke · 第 1 轮：QEMU 启动成功并进入 EastOS 控制台 | Boot reaches the EastOS console
+[通过 / PASS] QEMU 启动成功并进入 EastOS 控制台 | Boot reaches the EastOS console
+[进行中 / RUN] 功能正确性 / Functional Correctness · 第 1 轮：从磁盘装载 ELF，核对输出和退出码 | Disk-backed ELF load: output and exit status validated
+[通过 / PASS] 从磁盘装载 ELF，核对输出和退出码 | Disk-backed ELF load: output and exit status validated
+[进行中 / RUN] 功能正确性 / Functional Correctness · 第 1 轮：memory.elf 返回预期值 37，换页和成组 I/O 计数一致 | memory.elf: expected exit status 37 and paging I/O invariants verified
+[通过 / PASS] memory.elf 返回预期值 37，换页和成组 I/O 计数一致 | memory.elf: expected exit status 37 and paging I/O invariants verified
+[进行中 / RUN] 功能正确性 / Functional Correctness · 第 1 轮：memseq.elf 返回预期值 37，换页和成组 I/O 计数一致 | memseq.elf: expected exit status 37 and paging I/O invariants verified
+[通过 / PASS] memseq.elf 返回预期值 37，换页和成组 I/O 计数一致 | memseq.elf: expected exit status 37 and paging I/O invariants verified
+[进行中 / RUN] 功能正确性 / Functional Correctness · 第 1 轮：首次使用临时数据盘建立计数（预期 1） | Persistent counter initialized on a fresh image (expected: 1)
+[通过 / PASS] 首次使用临时数据盘建立计数（预期 1） | Persistent counter initialized on a fresh image (expected: 1)
+[进行中 / RUN] 功能正确性 / Functional Correctness · 第 1 轮：Shell 能列出文件、启动 ELF 并返回控制台 | User shell lists files, launches an ELF, and returns to the console
+[通过 / PASS] Shell 能列出文件、启动 ELF 并返回控制台 | User shell lists files, launches an ELF, and returns to the console
+[进行中 / RUN] 功能正确性 / Functional Correctness · 第 1 轮：控制台命令 hello、info 正常返回 | Console commands hello and info complete
+[通过 / PASS] 控制台命令 hello、info 正常返回 | Console commands hello and info complete
+[进行中 / RUN] 功能正确性 / Functional Correctness · 第 1 轮：进程调度自检：定时器、Round Robin、独立进程栈、yield 和退出 | Scheduler self-test: timer, round robin, private stacks, yield and exit
+[通过 / PASS] 进程调度自检：定时器、Round Robin、独立进程栈、yield 和退出 | Scheduler self-test: timer, round robin, private stacks, yield and exit
+[进行中 / RUN] 边界、异常与回归 / Boundary, Error Handling and Regression · 第 1 轮：用户态只读页写保护、进程退出和页回收 | User-mode write protection, process exit and page reclamation
+[通过 / PASS] 用户态只读页写保护、进程退出和页回收 | User-mode write protection, process exit and page reclamation
+[进行中 / RUN] 功能正确性 / Functional Correctness · 第 1 轮：内存分配器自检：64 KiB 块、装填、清零和复用 | Allocator self-test: 64 KiB blocks, packing, zero-fill and reuse
+[通过 / PASS] 内存分配器自检：64 KiB 块、装填、清零和复用 | Allocator self-test: 64 KiB blocks, packing, zero-fill and reuse
+[进行中 / RUN] 边界、异常与回归 / Boundary, Error Handling and Regression · 第 1 轮：截断的 ELF 返回 -22，控制台仍可用 | Truncated ELF rejected with -EINVAL; console remains responsive
+[通过 / PASS] 截断的 ELF 返回 -22，控制台仍可用 | Truncated ELF rejected with -EINVAL; console remains responsive
+[进行中 / RUN] 边界、异常与回归 / Boundary, Error Handling and Regression · 第 1 轮：不存在的 ELF 返回 -2，控制台仍可用 | Missing ELF rejected with -ENOENT; console remains responsive
+[通过 / PASS] 不存在的 ELF 返回 -2，控制台仍可用 | Missing ELF rejected with -ENOENT; console remains responsive
+[进行中 / RUN] 边界、异常与回归 / Boundary, Error Handling and Regression · 第 1 轮：触发断点异常后返回控制台 | Breakpoint trap returns control to the monitor
+[通过 / PASS] 触发断点异常后返回控制台 | Breakpoint trap returns control to the monitor
+[进行中 / RUN] 边界、异常与回归 / Boundary, Error Handling and Regression · 第 1 轮：异常与持久化检查后仍能正常关机 | Graceful shutdown after robustness and persistence checks
+[通过 / PASS] 异常与持久化检查后仍能正常关机 | Graceful shutdown after robustness and persistence checks
+[进行中 / RUN] 启动冒烟 / Boot Smoke · 第 2 轮：QEMU 启动成功并进入 EastOS 控制台 | Boot reaches the EastOS console
+[通过 / PASS] QEMU 启动成功并进入 EastOS 控制台 | Boot reaches the EastOS console
+[进行中 / RUN] 功能正确性 / Functional Correctness · 第 2 轮：从磁盘装载 ELF，核对输出和退出码 | Disk-backed ELF load: output and exit status validated
+[通过 / PASS] 从磁盘装载 ELF，核对输出和退出码 | Disk-backed ELF load: output and exit status validated
+[进行中 / RUN] 功能正确性 / Functional Correctness · 第 2 轮：memory.elf 返回预期值 37，换页和成组 I/O 计数一致 | memory.elf: expected exit status 37 and paging I/O invariants verified
+[通过 / PASS] memory.elf 返回预期值 37，换页和成组 I/O 计数一致 | memory.elf: expected exit status 37 and paging I/O invariants verified
+[进行中 / RUN] 功能正确性 / Functional Correctness · 第 2 轮：memseq.elf 返回预期值 37，换页和成组 I/O 计数一致 | memseq.elf: expected exit status 37 and paging I/O invariants verified
+[通过 / PASS] memseq.elf 返回预期值 37，换页和成组 I/O 计数一致 | memseq.elf: expected exit status 37 and paging I/O invariants verified
+[进行中 / RUN] 边界、异常与回归 / Boundary, Error Handling and Regression · 第 2 轮：重启后从同一数据盘读回计数（预期 2） | Persistent counter survives reboot (expected: 2)
+[通过 / PASS] 重启后从同一数据盘读回计数（预期 2） | Persistent counter survives reboot (expected: 2)
+[进行中 / RUN] 功能正确性 / Functional Correctness · 第 2 轮：Shell 能列出文件、启动 ELF 并返回控制台 | User shell lists files, launches an ELF, and returns to the console
+[通过 / PASS] Shell 能列出文件、启动 ELF 并返回控制台 | User shell lists files, launches an ELF, and returns to the console
+[进行中 / RUN] 功能正确性 / Functional Correctness · 第 2 轮：控制台命令 hello、info 正常返回 | Console commands hello and info complete
+[通过 / PASS] 控制台命令 hello、info 正常返回 | Console commands hello and info complete
+[进行中 / RUN] 功能正确性 / Functional Correctness · 第 2 轮：进程调度自检：定时器、Round Robin、独立进程栈、yield 和退出 | Scheduler self-test: timer, round robin, private stacks, yield and exit
+[通过 / PASS] 进程调度自检：定时器、Round Robin、独立进程栈、yield 和退出 | Scheduler self-test: timer, round robin, private stacks, yield and exit
+[进行中 / RUN] 边界、异常与回归 / Boundary, Error Handling and Regression · 第 2 轮：用户态只读页写保护、进程退出和页回收 | User-mode write protection, process exit and page reclamation
+[通过 / PASS] 用户态只读页写保护、进程退出和页回收 | User-mode write protection, process exit and page reclamation
+[进行中 / RUN] 功能正确性 / Functional Correctness · 第 2 轮：内存分配器自检：64 KiB 块、装填、清零和复用 | Allocator self-test: 64 KiB blocks, packing, zero-fill and reuse
+[通过 / PASS] 内存分配器自检：64 KiB 块、装填、清零和复用 | Allocator self-test: 64 KiB blocks, packing, zero-fill and reuse
+[进行中 / RUN] 边界、异常与回归 / Boundary, Error Handling and Regression · 第 2 轮：截断的 ELF 返回 -22，控制台仍可用 | Truncated ELF rejected with -EINVAL; console remains responsive
+[通过 / PASS] 截断的 ELF 返回 -22，控制台仍可用 | Truncated ELF rejected with -EINVAL; console remains responsive
+[进行中 / RUN] 边界、异常与回归 / Boundary, Error Handling and Regression · 第 2 轮：不存在的 ELF 返回 -2，控制台仍可用 | Missing ELF rejected with -ENOENT; console remains responsive
+[通过 / PASS] 不存在的 ELF 返回 -2，控制台仍可用 | Missing ELF rejected with -ENOENT; console remains responsive
+[进行中 / RUN] 边界、异常与回归 / Boundary, Error Handling and Regression · 第 2 轮：触发断点异常后返回控制台 | Breakpoint trap returns control to the monitor
+[通过 / PASS] 触发断点异常后返回控制台 | Breakpoint trap returns control to the monitor
+[进行中 / RUN] 边界、异常与回归 / Boundary, Error Handling and Regression · 第 2 轮：异常与持久化检查后仍能正常关机 | Graceful shutdown after robustness and persistence checks
+[通过 / PASS] 异常与持久化检查后仍能正常关机 | Graceful shutdown after robustness and persistence checks
+[进度 / PROGRESS] 换页性能样本 1/4：memory.elf
+[进行中 / RUN] 性能 / Performance · 第 1 轮：memory.elf 独立性能样本 | Isolated performance sample
+[通过 / PASS] memory.elf 独立性能样本 | Isolated performance sample
+[进度 / PROGRESS] 换页性能样本 2/4：memseq.elf
+[进行中 / RUN] 性能 / Performance · 第 1 轮：memseq.elf 独立性能样本 | Isolated performance sample
+[通过 / PASS] memseq.elf 独立性能样本 | Isolated performance sample
+[进度 / PROGRESS] 换页性能样本 3/4：memseq.elf
+[进行中 / RUN] 性能 / Performance · 第 2 轮：memseq.elf 独立性能样本 | Isolated performance sample
+[通过 / PASS] memseq.elf 独立性能样本 | Isolated performance sample
+[进度 / PROGRESS] 换页性能样本 4/4：memory.elf
+[进行中 / RUN] 性能 / Performance · 第 2 轮：memory.elf 独立性能样本 | Isolated performance sample
+[通过 / PASS] memory.elf 独立性能样本 | Isolated performance sample
+
+一、启动冒烟测试（Boot Smoke Test）
+  [通过 / PASS] 独立冒烟：准备内核和临时数据盘 | Prepare the kernel image and temporary disks
+  [通过 / PASS] 独立冒烟：QEMU 启动成功并进入 EastOS 控制台 | Boot reaches the EastOS console
+  [通过 / PASS] 独立冒烟：执行 info，核对内核特性并返回控制台 | Kernel capability probe returns to the console
+  [通过 / PASS] 独立冒烟：执行 halt，核对关机标记与 QEMU 退出码 0 | Graceful shutdown with QEMU exit status 0
+  [通过 / PASS] 第 1 轮：QEMU 启动成功并进入 EastOS 控制台 | Boot reaches the EastOS console
+  [通过 / PASS] 第 2 轮：QEMU 启动成功并进入 EastOS 控制台 | Boot reaches the EastOS console
+
+二、功能正确性测试（Functional Correctness）
+  [通过 / PASS] 第 1 轮：从磁盘装载 ELF，核对输出和退出码 | Disk-backed ELF load: output and exit status validated
+  [通过 / PASS] 第 1 轮：memory.elf 返回预期值 37，换页和成组 I/O 计数一致 | memory.elf: expected exit status 37 and paging I/O invariants verified
+  [通过 / PASS] 第 1 轮：memseq.elf 返回预期值 37，换页和成组 I/O 计数一致 | memseq.elf: expected exit status 37 and paging I/O invariants verified
+  [通过 / PASS] 第 1 轮：首次使用临时数据盘建立计数（预期 1） | Persistent counter initialized on a fresh image (expected: 1)
+  [通过 / PASS] 第 1 轮：Shell 能列出文件、启动 ELF 并返回控制台 | User shell lists files, launches an ELF, and returns to the console
+  [通过 / PASS] 第 1 轮：控制台命令 hello、info 正常返回 | Console commands hello and info complete
+  [通过 / PASS] 第 1 轮：进程调度自检：定时器、Round Robin、独立进程栈、yield 和退出 | Scheduler self-test: timer, round robin, private stacks, yield and exit
+  [通过 / PASS] 第 1 轮：内存分配器自检：64 KiB 块、装填、清零和复用 | Allocator self-test: 64 KiB blocks, packing, zero-fill and reuse
+  [通过 / PASS] 第 2 轮：从磁盘装载 ELF，核对输出和退出码 | Disk-backed ELF load: output and exit status validated
+  [通过 / PASS] 第 2 轮：memory.elf 返回预期值 37，换页和成组 I/O 计数一致 | memory.elf: expected exit status 37 and paging I/O invariants verified
+  [通过 / PASS] 第 2 轮：memseq.elf 返回预期值 37，换页和成组 I/O 计数一致 | memseq.elf: expected exit status 37 and paging I/O invariants verified
+  [通过 / PASS] 第 2 轮：Shell 能列出文件、启动 ELF 并返回控制台 | User shell lists files, launches an ELF, and returns to the console
+  [通过 / PASS] 第 2 轮：控制台命令 hello、info 正常返回 | Console commands hello and info complete
+  [通过 / PASS] 第 2 轮：进程调度自检：定时器、Round Robin、独立进程栈、yield 和退出 | Scheduler self-test: timer, round robin, private stacks, yield and exit
+  [通过 / PASS] 第 2 轮：内存分配器自检：64 KiB 块、装填、清零和复用 | Allocator self-test: 64 KiB blocks, packing, zero-fill and reuse
+
+三、边界、异常与回归测试（Boundary, Error Handling and Regression）
+  [通过 / PASS] 第 1 轮：用户态只读页写保护、进程退出和页回收 | User-mode write protection, process exit and page reclamation
+  [通过 / PASS] 第 1 轮：截断的 ELF 返回 -22，控制台仍可用 | Truncated ELF rejected with -EINVAL; console remains responsive
+  [通过 / PASS] 第 1 轮：不存在的 ELF 返回 -2，控制台仍可用 | Missing ELF rejected with -ENOENT; console remains responsive
+  [通过 / PASS] 第 1 轮：触发断点异常后返回控制台 | Breakpoint trap returns control to the monitor
+  [通过 / PASS] 第 1 轮：异常与持久化检查后仍能正常关机 | Graceful shutdown after robustness and persistence checks
+  [通过 / PASS] 第 2 轮：重启后从同一数据盘读回计数（预期 2） | Persistent counter survives reboot (expected: 2)
+  [通过 / PASS] 第 2 轮：用户态只读页写保护、进程退出和页回收 | User-mode write protection, process exit and page reclamation
+  [通过 / PASS] 第 2 轮：截断的 ELF 返回 -22，控制台仍可用 | Truncated ELF rejected with -EINVAL; console remains responsive
+  [通过 / PASS] 第 2 轮：不存在的 ELF 返回 -2，控制台仍可用 | Missing ELF rejected with -ENOENT; console remains responsive
+  [通过 / PASS] 第 2 轮：触发断点异常后返回控制台 | Breakpoint trap returns control to the monitor
+  [通过 / PASS] 第 2 轮：异常与持久化检查后仍能正常关机 | Graceful shutdown after robustness and persistence checks
+
+四、性能基准测试（Performance Benchmark）
+  配置：QEMU virt，单核，128 MiB RAM。
+  每个样本独立启动 QEMU，使用全新 16 MiB 临时数据盘；每轮交替负载顺序。
+  耗时：宿主机单调时钟，从提交串口换行到收到程序退出标记；
+        不含逐字输入、编译和启动，含程序装载与串口回传，非纯内核耗时。
+  第 1 轮 memory.elf：耗时 107.611 ms，缺页 357 次，换入 387 页，脏页写回 192 页，换页磁盘请求 549 次，成组换入 2 次，回退 8 次
+    页表切换 760 次；每次缺页平均 1.54 次换页请求；成组尝试成功率 20.0%
+  第 1 轮 memseq.elf：耗时 96.378 ms，缺页 561 次，换入 576 页，脏页写回 192 页，换页磁盘请求 753 次，成组换入 1 次，回退 31 次
+    页表切换 1142 次；每次缺页平均 1.34 次换页请求；成组尝试成功率 3.1%
+  第 2 轮 memseq.elf：耗时 95.789 ms，缺页 561 次，换入 576 页，脏页写回 192 页，换页磁盘请求 753 次，成组换入 1 次，回退 31 次
+    页表切换 1140 次；每次缺页平均 1.34 次换页请求；成组尝试成功率 3.1%
+  第 2 轮 memory.elf：耗时 84.837 ms，缺页 357 次，换入 387 页，脏页写回 192 页，换页磁盘请求 549 次，成组换入 2 次，回退 8 次
+    页表切换 756 次；每次缺页平均 1.54 次换页请求；成组尝试成功率 20.0%
+  memory.elf：耗时中位数 96.224 ms（n=2），最小 84.837 ms，最大 107.611 ms
+    合计：成组尝试 20 次，成功 4 次（20.0%）；相比同批 4 KiB 页逐页读，合并读取少发 60 个读取请求
+    回退原因：已映射 0，驻留槽不足 16，连续物理块不可用 0，读取错误 0
+  memseq.elf：耗时中位数 96.083 ms（n=2），最小 95.789 ms，最大 96.378 ms
+    合计：成组尝试 64 次，成功 2 次（3.1%）；相比同批 4 KiB 页逐页读，合并读取少发 30 个读取请求
+    回退原因：已映射 0，驻留槽不足 62，连续物理块不可用 0，读取错误 0
+  [未比较 / NO BASELINE] 本次只测当前版本，不能据此判断相对 main 的提速。
+
+测试结果：独立冒烟通过，两轮 QEMU 功能与回归测试通过。 | PASS: boot smoke and both regression runs passed.
+性能采样：两个负载各取得 2 个有效样本。 | Performance sampling completed.
+
+[2/6] 内存正确性与边界回归
+[进行中] 1/3 内存回归：整页内容
+  来宾逐字校验通过；退出值 37。
+[通过] 整页内容
+[进行中] 2/3 内存回归：脏页二次改写
+  来宾逐字校验通过；退出值 37。
+[通过] 脏页二次改写
+[进行中] 3/3 内存回归：进程退出回收
+  第 1 次：空闲页 32626 → 32626；交换区占用进程槽 0 → 0；数据缺页 241 次。
+  第 2 次：空闲页 32626 → 32626；交换区占用进程槽 0 → 0；数据缺页 241 次。
+  第 3 次：空闲页 32626 → 32626；交换区占用进程槽 0 → 0；数据缺页 241 次。
+  第 4 次：空闲页 32626 → 32626；交换区占用进程槽 0 → 0；数据缺页 241 次。
+[通过] 进程退出回收
+
+[3/6] 进程调度性能
+调度微基准（Scheduler Microbenchmark）
+QEMU virt：单核、128 MiB RAM、guest 10 MHz 时间基准。每个样本独立启动。
+4 个进程同批就绪；等待时间仅累计 READY，响应时间截至首次调度。
+计时不含装载、串口打印和 QEMU 启动；吞吐量为成功完成数 / 批次计时窗口。
+
+[进行中 / RUN] 调度性能样本 1/4：cpu，第 1/2 轮
+
+[通过 / PASS] cpu 第 1 轮：吞吐量 816.66 进程/秒，时钟抢占 0 次
+  PID 1：周转 4.806 ms，就绪等待 3.632 ms，首次响应 0.048 ms，调度 4 次
+  PID 2：周转 4.853 ms，就绪等待 3.817 ms，首次响应 0.416 ms，调度 4 次
+  PID 3：周转 4.875 ms，就绪等待 3.343 ms，首次响应 0.842 ms，调度 4 次
+  PID 4：周转 4.898 ms，就绪等待 3.878 ms，首次响应 1.494 ms，调度 4 次
+
+[进行中 / RUN] 调度性能样本 2/4：blocking，第 1/2 轮
+
+[通过 / PASS] blocking 第 1 轮：吞吐量 50.45 进程/秒，时钟抢占 4 次
+  PID 1：周转 79.293 ms，就绪等待 0.985 ms，首次响应 0.029 ms，调度 9 次
+  PID 2：周转 68.764 ms，就绪等待 0.393 ms，首次响应 0.369 ms，调度 9 次
+  PID 3：周转 79.251 ms，就绪等待 0.885 ms，首次响应 0.637 ms，调度 7 次
+  PID 4：周转 79.275 ms，就绪等待 1.881 ms，首次响应 1.206 ms，调度 7 次
+
+[进行中 / RUN] 调度性能样本 3/4：blocking，第 2/2 轮
+
+[通过 / PASS] blocking 第 2 轮：吞吐量 53.12 进程/秒，时钟抢占 3 次
+  PID 1：周转 75.301 ms，就绪等待 0.962 ms，首次响应 0.036 ms，调度 9 次
+  PID 2：周转 75.230 ms，就绪等待 0.476 ms，首次响应 0.438 ms，调度 8 次
+  PID 3：周转 75.264 ms，就绪等待 1.272 ms，首次响应 0.931 ms，调度 7 次
+  PID 4：周转 75.283 ms，就绪等待 2.389 ms，首次响应 1.767 ms，调度 7 次
+
+[进行中 / RUN] 调度性能样本 4/4：cpu，第 2/2 轮
+
+[通过 / PASS] cpu 第 2 轮：吞吐量 793.13 进程/秒，时钟抢占 1 次
+  PID 1：周转 4.679 ms，就绪等待 3.441 ms，首次响应 0.032 ms，调度 4 次
+  PID 2：周转 5.043 ms，就绪等待 3.437 ms，首次响应 0.373 ms，调度 5 次
+  PID 3：周转 4.999 ms，就绪等待 4.093 ms，首次响应 1.000 ms，调度 4 次
+  PID 4：周转 5.021 ms，就绪等待 3.848 ms，首次响应 1.298 ms，调度 4 次
+
+cpu 汇总（2 轮中位数 / Median across runs）：吞吐量 804.90 进程/秒
+  周转 / Turnaround：4.897 ms
+  等待 / Ready-queue Wait：3.686 ms
+  响应 / Response：0.688 ms
+
+blocking 汇总（2 轮中位数 / Median across runs）：吞吐量 51.78 进程/秒
+  周转 / Turnaround：75.958 ms
+  等待 / Ready-queue Wait：1.155 ms
+  响应 / Response：0.677 ms
+
+[未比较 / NO BASELINE] 数据只来自当前分支。
+进程专项：单核 QEMU、10 MHz 来宾时钟；不测多核扩展或异优先级。
+进程专项逐轮数据：/home/mzf/competition/clock-ab.rVE3p2/try1/build/proc-bench-20261205T064317782134Z.csv
+
+[进行中] 进程专项第 1/2 轮 · 进程生命周期
+  父进程退出值 37；空闲物理页 32626 → 32626；任务槽上限 8
+  准备：184.7 μs，任务槽峰值 1；创建成功／失败 0/0（ENOMEM 0），退出 0（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 0/0
+    每秒：创建 0.0，回收 0.0，主动＋时间片切换 0.0 次
+    就绪到下一次进入用户态前：最小／均值／最大 37.5/37.5/37.5 μs，P99 [37.5, 37.5] μs（1 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：未触发（0 样本）
+  8 批 × 1 个子进程：10162.5 μs，任务槽峰值 2；创建成功／失败 8/0（ENOMEM 0），退出 8（父进程也计入），父进程回收子进程 8
+    调度事件（触发／跨 PID）：主动 0/0，时间片 1/1
+    每秒：创建 787.2，回收 787.2，主动＋时间片切换 98.4 次
+    就绪到下一次进入用户态前：最小／均值／最大 2.3/32.8/127.1 μs，P99 [102.4, 127.1] μs（16 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 24.3/24.3/24.3 μs，P99 [24.3, 24.3] μs（1 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 852.5/1084.2/1422.5 μs，P99 [852.5, 1422.5] μs（8 样本）
+    退出资源释放：最小／均值／最大 21.5/45.7/200.0 μs，P99 [102.4, 200.0] μs（8 样本）
+  8 批 × 3 个子进程：27122.5 μs，任务槽峰值 4；创建成功／失败 24/0（ENOMEM 0），退出 24（父进程也计入），父进程回收子进程 24
+    调度事件（触发／跨 PID）：主动 0/0，时间片 3/3
+    每秒：创建 884.9，回收 884.9，主动＋时间片切换 110.6 次
+    就绪到下一次进入用户态前：最小／均值／最大 2.4/796.4/2489.4 μs，P99 [1638.4, 2489.4] μs（33 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.2/4.0/4.7 μs，P99 [3.2, 4.7] μs（3 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 813.0/1068.6/1552.7 μs，P99 [819.2, 1552.7] μs（24 样本）
+    退出资源释放：最小／均值／最大 19.1/21.4/26.5 μs，P99 [25.6, 26.5] μs（24 样本）
+  8 批 × 7 个子进程：60915.5 μs，任务槽峰值 8；创建成功／失败 56/0（ENOMEM 0），退出 56（父进程也计入），父进程回收子进程 56
+    调度事件（触发／跨 PID）：主动 0/0，时间片 6/6
+    每秒：创建 919.3，回收 919.3，主动＋时间片切换 98.5 次
+    就绪到下一次进入用户态前：最小／均值／最大 2.4/1995.6/6228.2 μs，P99 [3276.8, 6228.2] μs（69 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 2.9/3.7/5.1 μs，P99 [3.2, 5.1] μs（6 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 803.2/1027.7/1785.0 μs，P99 [1638.4, 1785.0] μs（56 样本）
+    退出资源释放：最小／均值／最大 17.6/21.2/67.8 μs，P99 [51.2, 67.8] μs（56 样本）
+  父进程收尾：57.0 μs，任务槽峰值 1；创建成功／失败 0/0（ENOMEM 0），退出 1（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 0/0
+    每秒：创建 0.0，回收 0.0，主动＋时间片切换 0.0 次
+    就绪到下一次进入用户态前：未触发（0 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：最小／均值／最大 15.5/15.5/15.5 μs，P99 [15.5, 15.5] μs（1 样本）
+  全程：98442.2 μs，任务槽峰值 8；创建成功／失败 88/0（ENOMEM 0），退出 89（父进程也计入），父进程回收子进程 88
+    调度事件（触发／跨 PID）：主动 0/0，时间片 10/10
+    每秒：创建 893.9，回收 893.9，主动＋时间片切换 101.6 次
+    就绪到下一次进入用户态前：最小／均值／最大 2.3/1382.7/6228.2 μs，P99 [3276.8, 6228.2] μs（119 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 2.9/5.8/24.3 μs，P99 [12.8, 24.3] μs（10 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 803.2/1044.0/1785.0 μs，P99 [1638.4, 1785.0] μs（88 样本）
+    退出资源释放：最小／均值／最大 15.5/23.4/200.0 μs，P99 [102.4, 200.0] μs（89 样本）
+  每进程数据（就绪累计与用户进入—陷入返回累计）：
+    PID 1：被选中 31 次，运行窗口累计 832.5 μs，就绪等待累计 2613.2 μs，退出 37
+    PID 2：被选中 1 次，运行窗口累计 6.3 μs，就绪等待累计 127.1 μs，退出 37
+    PID 3：被选中 1 次，运行窗口累计 7.5 μs，就绪等待累计 86.1 μs，退出 37
+    PID 4：被选中 1 次，运行窗口累计 6.3 μs，就绪等待累计 11.5 μs，退出 37
+    PID 5：被选中 1 次，运行窗口累计 6.6 μs，就绪等待累计 13.4 μs，退出 37
+    PID 6：被选中 1 次，运行窗口累计 5.5 μs，就绪等待累计 11.2 μs，退出 37
+    PID 7：被选中 1 次，运行窗口累计 6.2 μs，就绪等待累计 11.6 μs，退出 37
+    PID 8：被选中 1 次，运行窗口累计 32.2 μs，就绪等待累计 33.6 μs，退出 37
+    PID 9：被选中 1 次，运行窗口累计 14.1 μs，就绪等待累计 18.6 μs，退出 37
+    PID 10：被选中 1 次，运行窗口累计 9.6 μs，就绪等待累计 2489.4 μs，退出 37
+    PID 11：被选中 1 次，运行窗口累计 4.0 μs，就绪等待累计 1584.8 μs，退出 37
+    PID 12：被选中 1 次，运行窗口累计 3.1 μs，就绪等待累计 86.9 μs，退出 37
+    PID 13：被选中 1 次，运行窗口累计 5.3 μs，就绪等待累计 1699.5 μs，退出 37
+    PID 14：被选中 1 次，运行窗口累计 3.0 μs，就绪等待累计 864.8 μs，退出 37
+    PID 15：被选中 1 次，运行窗口累计 2.9 μs，就绪等待累计 70.1 μs，退出 37
+    PID 16：被选中 1 次，运行窗口累计 23.7 μs，就绪等待累计 2120.7 μs，退出 37
+    PID 17：被选中 1 次，运行窗口累计 3.5 μs，就绪等待累计 965.3 μs，退出 37
+    PID 18：被选中 1 次，运行窗口累计 3.1 μs，就绪等待累计 102.9 μs，退出 37
+    PID 19：被选中 1 次，运行窗口累计 20.5 μs，就绪等待累计 2451.1 μs，退出 37
+    PID 20：被选中 1 次，运行窗口累计 4.4 μs，就绪等待累计 1505.6 μs，退出 37
+    PID 21：被选中 1 次，运行窗口累计 3.3 μs，就绪等待累计 112.1 μs，退出 37
+    PID 22：被选中 1 次，运行窗口累计 24.1 μs，就绪等待累计 2055.4 μs，退出 37
+    PID 23：被选中 1 次，运行窗口累计 4.4 μs，就绪等待累计 1131.9 μs，退出 37
+    PID 24：被选中 1 次，运行窗口累计 3.2 μs，就绪等待累计 110.6 μs，退出 37
+    PID 25：被选中 1 次，运行窗口累计 15.4 μs，就绪等待累计 2183.4 μs，退出 37
+    PID 26：被选中 1 次，运行窗口累计 6.6 μs，就绪等待累计 1424.8 μs，退出 37
+    PID 27：被选中 1 次，运行窗口累计 3.9 μs，就绪等待累计 130.4 μs，退出 37
+    PID 28：被选中 1 次，运行窗口累计 36.8 μs，就绪等待累计 1429.2 μs，退出 37
+    PID 29：被选中 1 次，运行窗口累计 4.6 μs，就绪等待累计 90.4 μs，退出 37
+    PID 30：被选中 1 次，运行窗口累计 5.7 μs，就绪等待累计 23.6 μs，退出 37
+    PID 31：被选中 1 次，运行窗口累计 6.6 μs，就绪等待累计 1942.7 μs，退出 37
+    PID 32：被选中 1 次，运行窗口累计 3.3 μs，就绪等待累计 975.2 μs，退出 37
+    PID 33：被选中 1 次，运行窗口累计 3.6 μs，就绪等待累计 77.6 μs，退出 37
+    PID 34：被选中 1 次，运行窗口累计 32.0 μs，就绪等待累计 5449.9 μs，退出 37
+    PID 35：被选中 1 次，运行窗口累计 6.3 μs，就绪等待累计 4560.4 μs，退出 37
+    PID 36：被选中 1 次，运行窗口累计 3.8 μs，就绪等待累计 2796.7 μs，退出 37
+    PID 37：被选中 1 次，运行窗口累计 3.6 μs，就绪等待累计 1607.8 μs，退出 37
+    PID 38：被选中 1 次，运行窗口累计 3.1 μs，就绪等待累计 203.5 μs，退出 37
+    PID 39：被选中 1 次，运行窗口累计 14.5 μs，就绪等待累计 1186.0 μs，退出 37
+    PID 40：被选中 1 次，运行窗口累计 3.8 μs，就绪等待累计 148.4 μs，退出 37
+    PID 41：被选中 1 次，运行窗口累计 37.7 μs，就绪等待累计 5639.5 μs，退出 37
+    PID 42：被选中 1 次，运行窗口累计 4.6 μs，就绪等待累计 4835.9 μs，退出 37
+    PID 43：被选中 1 次，运行窗口累计 3.7 μs，就绪等待累计 3841.4 μs，退出 37
+    PID 44：被选中 1 次，运行窗口累计 3.0 μs，就绪等待累计 2541.8 μs，退出 37
+    PID 45：被选中 1 次，运行窗口累计 2.8 μs，就绪等待累计 1336.8 μs，退出 37
+    PID 46：被选中 1 次，运行窗口累计 2.7 μs，就绪等待累计 306.6 μs，退出 37
+    PID 47：被选中 1 次，运行窗口累计 5.5 μs，就绪等待累计 42.9 μs，退出 37
+    PID 48：被选中 1 次，运行窗口累计 20.7 μs，就绪等待累计 6132.2 μs，退出 37
+    PID 49：被选中 1 次，运行窗口累计 4.3 μs，就绪等待累计 5351.6 μs，退出 37
+    PID 50：被选中 1 次，运行窗口累计 3.2 μs，就绪等待累计 4459.5 μs，退出 37
+    PID 51：被选中 1 次，运行窗口累计 3.1 μs，就绪等待累计 3510.5 μs，退出 37
+    PID 52：被选中 1 次，运行窗口累计 3.0 μs，就绪等待累计 2407.1 μs，退出 37
+    PID 53：被选中 1 次，运行窗口累计 2.7 μs，就绪等待累计 1408.8 μs，退出 37
+    PID 54：被选中 1 次，运行窗口累计 14.4 μs，就绪等待累计 200.0 μs，退出 37
+    PID 55：被选中 1 次，运行窗口累计 17.1 μs，就绪等待累计 1544.1 μs，退出 37
+    PID 56：被选中 1 次，运行窗口累计 4.1 μs，就绪等待累计 70.4 μs，退出 37
+    PID 57：被选中 1 次，运行窗口累计 12.5 μs，就绪等待累计 3511.7 μs，退出 37
+    PID 58：被选中 1 次，运行窗口累计 3.4 μs，就绪等待累计 2739.2 μs，退出 37
+    PID 59：被选中 1 次，运行窗口累计 3.0 μs，就绪等待累计 1825.5 μs，退出 37
+    PID 60：被选中 1 次，运行窗口累计 2.8 μs，就绪等待累计 1038.8 μs，退出 37
+    PID 61：被选中 1 次，运行窗口累计 2.6 μs，就绪等待累计 145.4 μs，退出 37
+    PID 62：被选中 1 次，运行窗口累计 13.7 μs，就绪等待累计 3289.8 μs，退出 37
+    PID 63：被选中 1 次，运行窗口累计 3.5 μs，就绪等待累计 2298.5 μs，退出 37
+    PID 64：被选中 1 次，运行窗口累计 3.4 μs，就绪等待累计 1346.5 μs，退出 37
+    PID 65：被选中 1 次，运行窗口累计 4.0 μs，就绪等待累计 197.8 μs，退出 37
+    PID 66：被选中 1 次，运行窗口累计 17.8 μs，就绪等待累计 1886.1 μs，退出 37
+    PID 67：被选中 1 次，运行窗口累计 23.1 μs，就绪等待累计 1033.6 μs，退出 37
+    PID 68：被选中 1 次，运行窗口累计 3.0 μs，就绪等待累计 139.0 μs，退出 37
+    PID 69：被选中 1 次，运行窗口累计 18.7 μs，就绪等待累计 6228.2 μs，退出 37
+    PID 70：被选中 1 次，运行窗口累计 3.7 μs，就绪等待累计 5242.3 μs，退出 37
+    PID 71：被选中 1 次，运行窗口累计 98.2 μs，就绪等待累计 4458.2 μs，退出 37
+    PID 72：被选中 1 次，运行窗口累计 3.5 μs，就绪等待累计 3449.2 μs，退出 37
+    PID 73：被选中 1 次，运行窗口累计 3.1 μs，就绪等待累计 2653.4 μs，退出 37
+    PID 74：被选中 1 次，运行窗口累计 3.5 μs，就绪等待累计 1786.5 μs，退出 37
+    PID 75：被选中 1 次，运行窗口累计 2.7 μs，就绪等待累计 318.7 μs，退出 37
+    PID 76：被选中 1 次，运行窗口累计 14.9 μs，就绪等待累计 5711.0 μs，退出 37
+    PID 77：被选中 1 次，运行窗口累计 5.4 μs，就绪等待累计 4907.1 μs，退出 37
+    PID 78：被选中 1 次，运行窗口累计 3.5 μs，就绪等待累计 4036.4 μs，退出 37
+    PID 79：被选中 1 次，运行窗口累计 2.9 μs，就绪等待累计 3231.9 μs，退出 37
+    PID 80：被选中 1 次，运行窗口累计 14.0 μs，就绪等待累计 2309.2 μs，退出 37
+    PID 81：被选中 1 次，运行窗口累计 3.3 μs，就绪等待累计 1391.0 μs，退出 37
+    PID 82：被选中 1 次，运行窗口累计 2.8 μs，就绪等待累计 217.9 μs，退出 37
+    PID 83：被选中 1 次，运行窗口累计 8.9 μs，就绪等待累计 1114.3 μs，退出 37
+    PID 84：被选中 1 次，运行窗口累计 3.3 μs，就绪等待累计 62.5 μs，退出 37
+    PID 85：被选中 1 次，运行窗口累计 8.8 μs，就绪等待累计 3959.1 μs，退出 37
+    PID 86：被选中 1 次，运行窗口累计 3.4 μs，就绪等待累计 2930.9 μs，退出 37
+    PID 87：被选中 1 次，运行窗口累计 2.8 μs，就绪等待累计 1823.6 μs，退出 37
+    PID 88：被选中 1 次，运行窗口累计 2.6 μs，就绪等待累计 979.0 μs，退出 37
+    PID 89：被选中 1 次，运行窗口累计 2.6 μs，就绪等待累计 138.1 μs，退出 37
+
+[通过] 进程专项第 1 轮 · 进程生命周期
+
+[进行中] 进程专项第 1/2 轮 · 任务槽饱和与恢复
+  父进程退出值 37；空闲物理页 32626 → 32626；任务槽上限 8
+  准备：180.9 μs，任务槽峰值 1；创建成功／失败 0/0（ENOMEM 0），退出 0（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 0/0
+    每秒：创建 0.0，回收 0.0，主动＋时间片切换 0.0 次
+    就绪到下一次进入用户态前：最小／均值／最大 35.1/35.1/35.1 μs，P99 [35.1, 35.1] μs（1 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：未触发（0 样本）
+  填满任务槽并验证超限拒绝：48801.3 μs，任务槽峰值 8；创建成功／失败 7/4（ENOMEM 4），退出 0（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 5/5
+    每秒：创建 143.4，回收 0.0，主动＋时间片切换 102.5 次
+    就绪到下一次进入用户态前：最小／均值／最大 3609.5/21040.5/39578.4 μs，P99 [26214.4, 39578.4] μs（5 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 4.3/13.1/42.9 μs，P99 [25.6, 42.9] μs（5 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 915.0/1248.3/1704.3 μs，P99 [1638.4, 1704.3] μs（7 样本）
+    退出资源释放：未触发（0 样本）
+  等待并回收 7 个子进程：70081.3 μs，任务槽峰值 8；创建成功／失败 0/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 7/7
+    每秒：创建 0.0，回收 99.9，主动＋时间片切换 99.9 次
+    就绪到下一次进入用户态前：最小／均值／最大 73.1/23178.9/44207.1 μs，P99 [26214.4, 44207.1] μs（17 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.1/4.5/6.1 μs，P99 [3.2, 6.1] μs（7 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：最小／均值／最大 23.3/33.5/53.7 μs，P99 [51.2, 53.7] μs（7 样本）
+  恢复后重新创建和回收：2484.8 μs，任务槽峰值 2；创建成功／失败 2/0（ENOMEM 0），退出 2（父进程也计入），父进程回收子进程 2
+    调度事件（触发／跨 PID）：主动 2/2，时间片 0/0
+    每秒：创建 804.9，回收 804.9，主动＋时间片切换 804.9 次
+    就绪到下一次进入用户态前：最小／均值／最大 18.4/58.7/97.1 μs，P99 [51.2, 97.1] μs（4 样本）
+    主动切换：内核识别到下个进程进入用户态前：最小／均值／最大 2.6/21.5/40.4 μs，P99 [25.6, 40.4] μs（2 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 928.8/1119.0/1309.3 μs，P99 [928.8, 1309.3] μs（2 样本）
+    退出资源释放：最小／均值／最大 22.1/24.1/26.0 μs，P99 [25.6, 26.0] μs（2 样本）
+  父进程收尾：43.2 μs，任务槽峰值 1；创建成功／失败 0/0（ENOMEM 0），退出 1（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 0/0
+    每秒：创建 0.0，回收 0.0，主动＋时间片切换 0.0 次
+    就绪到下一次进入用户态前：未触发（0 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：最小／均值／最大 16.3/16.3/16.3 μs，P99 [16.3, 16.3] μs（1 样本）
+  全程：121591.5 μs，任务槽峰值 8；创建成功／失败 9/4（ENOMEM 4），退出 10（父进程也计入），父进程回收子进程 9
+    调度事件（触发／跨 PID）：主动 2/2，时间片 12/12
+    每秒：创建 74.0，回收 74.0，主动＋时间片切换 115.1 次
+    就绪到下一次进入用户态前：最小／均值／最大 18.4/18500.5/44207.1 μs，P99 [26214.4, 44207.1] μs（27 样本）
+    主动切换：内核识别到下个进程进入用户态前：最小／均值／最大 2.6/21.5/40.4 μs，P99 [25.6, 40.4] μs（2 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.1/8.1/42.9 μs，P99 [25.6, 42.9] μs（12 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 915.0/1219.6/1704.3 μs，P99 [1638.4, 1704.3] μs（9 样本）
+    退出资源释放：最小／均值／最大 16.3/29.9/53.7 μs，P99 [51.2, 53.7] μs（10 样本）
+  每进程数据（就绪累计与用户进入—陷入返回累计）：
+    PID 1：被选中 7 次，运行窗口累计 261.1 μs，就绪等待累计 100008.6 μs，退出 37
+    PID 2：被选中 2 次，运行窗口累计 11341.5 μs，就绪等待累计 38511.1 μs，退出 37
+    PID 3：被选中 3 次，运行窗口累计 17686.7 μs，就绪等待累计 79740.0 μs，退出 37
+    PID 4：被选中 2 次，运行窗口累计 15400.2 μs，就绪等待累计 41238.1 μs，退出 37
+    PID 5：被选中 3 次，运行窗口累计 16836.5 μs，就绪等待累计 80111.6 μs，退出 37
+    PID 6：被选中 3 次，运行窗口累计 16760.6 μs，就绪等待累计 55799.8 μs，退出 37
+    PID 7：被选中 2 次，运行窗口累计 16385.3 μs，就绪等待累计 48066.8 μs，退出 37
+    PID 8：被选中 3 次，运行窗口累计 14209.6 μs，就绪等待累计 55937.0 μs，退出 37
+    PID 9：被选中 1 次，运行窗口累计 9.2 μs，就绪等待累计 82.5 μs，退出 37
+    PID 10：被选中 1 次，运行窗口累计 5.3 μs，就绪等待累计 18.4 μs，退出 37
+
+[通过] 进程专项第 1 轮 · 任务槽饱和与恢复
+
+[进行中] 进程专项第 1/2 轮 · 主动让出 CPU
+  父进程退出值 37；空闲物理页 32626 → 32626；任务槽上限 8
+  准备：204.0 μs，任务槽峰值 1；创建成功／失败 0/0（ENOMEM 0），退出 0（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 0/0
+    每秒：创建 0.0，回收 0.0，主动＋时间片切换 0.0 次
+    就绪到下一次进入用户态前：最小／均值／最大 38.1/38.1/38.1 μs，P99 [38.1, 38.1] μs（1 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：未触发（0 样本）
+  7 个工作进程反复主动让出：14301.9 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 896/896，时间片 2/2
+    每秒：创建 489.4，回收 489.4，主动＋时间片切换 62788.9 次
+    就绪到下一次进入用户态前：最小／均值／最大 1.9/61.8/5333.1 μs，P99 [204.8, 409.5] μs（908 样本）
+    主动切换：内核识别到下个进程进入用户态前：最小／均值／最大 1.5/1.8/24.4 μs，P99 [1.6, 3.1] μs（896 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 2.7/17.6/32.4 μs，P99 [25.6, 32.4] μs（2 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 894.8/1193.0/1789.1 μs，P99 [1638.4, 1789.1] μs（7 样本）
+    退出资源释放：最小／均值／最大 22.7/30.7/62.1 μs，P99 [51.2, 62.1] μs（7 样本）
+  父进程收尾：46.1 μs，任务槽峰值 1；创建成功／失败 0/0（ENOMEM 0），退出 1（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 0/0
+    每秒：创建 0.0，回收 0.0，主动＋时间片切换 0.0 次
+    就绪到下一次进入用户态前：未触发（0 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：最小／均值／最大 15.9/15.9/15.9 μs，P99 [15.9, 15.9] μs（1 样本）
+  全程：14552.0 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 8（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 896/896，时间片 2/2
+    每秒：创建 481.0，回收 481.0，主动＋时间片切换 61709.7 次
+    就绪到下一次进入用户态前：最小／均值／最大 1.9/61.7/5333.1 μs，P99 [204.8, 409.5] μs（909 样本）
+    主动切换：内核识别到下个进程进入用户态前：最小／均值／最大 1.5/1.8/24.4 μs，P99 [1.6, 3.1] μs（896 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 2.7/17.6/32.4 μs，P99 [25.6, 32.4] μs（2 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 894.8/1193.0/1789.1 μs，P99 [1638.4, 1789.1] μs（7 样本）
+    退出资源释放：最小／均值／最大 15.9/28.8/62.1 μs，P99 [51.2, 62.1] μs（8 样本）
+  每进程数据（就绪累计与用户进入—陷入返回累计）：
+    PID 1：被选中 5 次，运行窗口累计 125.3 μs，就绪等待累计 403.2 μs，退出 37
+    PID 2：被选中 129 次，运行窗口累计 146.3 μs，就绪等待累计 11786.9 μs，退出 37
+    PID 3：被选中 129 次，运行窗口累计 127.7 μs，就绪等待累计 10104.7 μs，退出 37
+    PID 4：被选中 129 次，运行窗口累计 172.5 μs，就绪等待累计 8841.6 μs，退出 37
+    PID 5：被选中 129 次，运行窗口累计 144.6 μs，就绪等待累计 7605.7 μs，退出 37
+    PID 6：被选中 129 次，运行窗口累计 198.6 μs，就绪等待累计 6609.0 μs，退出 37
+    PID 7：被选中 130 次，运行窗口累计 128.0 μs，就绪等待累计 5876.0 μs，退出 37
+    PID 8：被选中 129 次，运行窗口累计 123.2 μs，就绪等待累计 4903.6 μs，退出 37
+
+[通过] 进程专项第 1 轮 · 主动让出 CPU
+
+[进行中] 进程专项第 1/2 轮 · 持续 CPU 负载与同权公平性
+  父进程退出值 37；空闲物理页 32626 → 32626；任务槽上限 8
+  准备：238.6 μs，任务槽峰值 1；创建成功／失败 0/0（ENOMEM 0），退出 0（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 0/0
+    每秒：创建 0.0，回收 0.0，主动＋时间片切换 0.0 次
+    就绪到下一次进入用户态前：最小／均值／最大 37.6/37.6/37.6 μs，P99 [37.6, 37.6] μs（1 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：未触发（0 样本）
+  稳定性窗口 1/8：117825.3 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 12/12
+    每秒：创建 59.4，回收 59.4，主动＋时间片切换 101.8 次
+    就绪到下一次进入用户态前：最小／均值／最大 7.0/19340.4/40929.6 μs，P99 [26214.4, 40929.6] μs（23 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.6/8.3/32.3 μs，P99 [25.6, 32.3] μs（12 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 936.4/1240.1/1628.4 μs，P99 [936.4, 1628.4] μs（7 样本）
+    退出资源释放：最小／均值／最大 29.8/53.6/101.4 μs，P99 [51.2, 101.4] μs（7 样本）
+  稳定性窗口 2/8：134560.6 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 13/13
+    每秒：创建 52.0，回收 52.0，主动＋时间片切换 96.6 次
+    就绪到下一次进入用户态前：最小／均值／最大 3.2/22868.4/50591.4 μs，P99 [26214.4, 50591.4] μs（22 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.7/12.8/77.7 μs，P99 [51.2, 77.7] μs（13 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 1328.9/2956.8/8133.4 μs，P99 [6553.6, 8133.4] μs（7 样本）
+    退出资源释放：最小／均值／最大 21.1/31.2/41.2 μs，P99 [25.6, 41.2] μs（7 样本）
+  稳定性窗口 3/8：106466.9 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 10/10
+    每秒：创建 65.7，回收 65.7，主动＋时间片切换 93.9 次
+    就绪到下一次进入用户态前：最小／均值／最大 5.4/21331.0/49783.9 μs，P99 [26214.4, 49783.9] μs（20 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.1/5.2/8.2 μs，P99 [6.4, 8.2] μs（10 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 817.8/1242.5/2095.6 μs，P99 [1638.4, 2095.6] μs（7 样本）
+    退出资源释放：最小／均值／最大 24.9/32.0/39.3 μs，P99 [25.6, 39.3] μs（7 样本）
+  稳定性窗口 4/8：114089.1 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 12/12
+    每秒：创建 61.4，回收 61.4，主动＋时间片切换 105.2 次
+    就绪到下一次进入用户态前：最小／均值／最大 2.9/23251.7/50980.0 μs，P99 [26214.4, 50980.0] μs（22 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.3/4.8/7.7 μs，P99 [6.4, 7.7] μs（12 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 866.8/1023.9/1556.8 μs，P99 [866.8, 1556.8] μs（7 样本）
+    退出资源释放：最小／均值／最大 26.2/32.6/38.6 μs，P99 [26.2, 38.6] μs（7 样本）
+  稳定性窗口 5/8：116766.9 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 11/11
+    每秒：创建 59.9，回收 59.9，主动＋时间片切换 94.2 次
+    就绪到下一次进入用户态前：最小／均值／最大 5.6/26252.6/59536.5 μs，P99 [52428.8, 59536.5] μs（21 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.9/5.6/8.6 μs，P99 [6.4, 8.6] μs（11 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 1511.8/1637.0/1771.5 μs，P99 [1638.4, 1771.5] μs（7 样本）
+    退出资源释放：最小／均值／最大 28.2/34.6/40.8 μs，P99 [28.2, 40.8] μs（7 样本）
+  稳定性窗口 6/8：116710.7 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 12/12
+    每秒：创建 60.0，回收 60.0，主动＋时间片切换 102.8 次
+    就绪到下一次进入用户态前：最小／均值／最大 423.8/22589.1/50711.4 μs，P99 [26214.4, 50711.4] μs（21 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 4.1/6.0/9.6 μs，P99 [6.4, 9.6] μs（12 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 1073.8/1211.2/1398.3 μs，P99 [1073.8, 1398.3] μs（7 样本）
+    退出资源释放：最小／均值／最大 24.5/30.2/37.0 μs，P99 [25.6, 37.0] μs（7 样本）
+  稳定性窗口 7/8：122371.7 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 12/12
+    每秒：创建 57.2，回收 57.2，主动＋时间片切换 98.1 次
+    就绪到下一次进入用户态前：最小／均值／最大 2.7/29998.7/61200.0 μs，P99 [52428.8, 61200.0] μs（21 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 4.0/5.7/9.4 μs，P99 [6.4, 9.4] μs（12 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 959.2/1159.2/1404.2 μs，P99 [959.2, 1404.2] μs（7 样本）
+    退出资源释放：最小／均值／最大 24.7/31.6/42.0 μs，P99 [25.6, 42.0] μs（7 样本）
+  稳定性窗口 8/8：133949.8 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 13/13
+    每秒：创建 52.3，回收 52.3，主动＋时间片切换 97.1 次
+    就绪到下一次进入用户态前：最小／均值／最大 152.9/28334.3/60810.5 μs，P99 [52428.8, 60810.5] μs（23 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.2/5.9/11.5 μs，P99 [6.4, 11.5] μs（13 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 1192.6/1399.6/1721.3 μs，P99 [1638.4, 1721.3] μs（7 样本）
+    退出资源释放：最小／均值／最大 24.7/58.0/120.8 μs，P99 [102.4, 120.8] μs（7 样本）
+  父进程收尾：68.9 μs，任务槽峰值 1；创建成功／失败 0/0（ENOMEM 0），退出 1（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 0/0
+    每秒：创建 0.0，回收 0.0，主动＋时间片切换 0.0 次
+    就绪到下一次进入用户态前：未触发（0 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：最小／均值／最大 16.0/16.0/16.0 μs，P99 [16.0, 16.0] μs（1 样本）
+  全程：963048.5 μs，任务槽峰值 8；创建成功／失败 56/0（ENOMEM 0），退出 57（父进程也计入），父进程回收子进程 56
+    调度事件（触发／跨 PID）：主动 0/0，时间片 95/95
+    每秒：创建 58.1，回收 58.1，主动＋时间片切换 98.6 次
+    就绪到下一次进入用户态前：最小／均值／最大 2.7/24100.4/61200.0 μs，P99 [52428.8, 61200.0] μs（174 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.1/6.9/77.7 μs，P99 [51.2, 77.7] μs（95 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 817.8/1483.8/8133.4 μs，P99 [6553.6, 8133.4] μs（56 样本）
+    退出资源释放：最小／均值／最大 16.0/37.6/120.8 μs，P99 [102.4, 120.8] μs（57 样本）
+  每进程数据（就绪累计与用户进入—陷入返回累计）：
+    PID 1：被选中 31 次，运行窗口累计 735.0 μs，就绪等待累计 563790.8 μs，退出 37
+    PID 2：被选中 2 次，运行窗口累计 13644.7 μs，就绪等待累计 28177.6 μs，退出 37
+    PID 3：被选中 3 次，运行窗口累计 15742.9 μs，就绪等待累计 71863.7 μs，退出 37
+    PID 4：被选中 2 次，运行窗口累计 15331.2 μs，就绪等待累计 30536.0 μs，退出 37
+    PID 5：被选中 3 次，运行窗口累计 16723.4 μs，就绪等待累计 62281.1 μs，退出 37
+    PID 6：被选中 2 次，运行窗口累计 13927.3 μs，就绪等待累计 47625.3 μs，退出 37
+    PID 7：被选中 4 次，运行窗口累计 19058.1 μs，就绪等待累计 60184.9 μs，退出 37
+    PID 8：被选中 2 次，运行窗口累计 12573.1 μs，就绪等待累计 55086.1 μs，退出 37
+    PID 9：被选中 2 次，运行窗口累计 14808.9 μs，就绪等待累计 10746.6 μs，退出 37
+    PID 10：被选中 3 次，运行窗口累计 16778.2 μs，就绪等待累计 87272.2 μs，退出 37
+    PID 11：被选中 2 次，运行窗口累计 17095.8 μs，就绪等待累计 57713.3 μs，退出 37
+    PID 12：被选中 3 次，运行窗口累计 17155.1 μs，就绪等待累计 87963.7 μs，退出 37
+    PID 13：被选中 2 次，运行窗口累计 13972.7 μs，就绪等待累计 64227.0 μs，退出 37
+    PID 14：被选中 4 次，运行窗口累计 19376.8 μs，就绪等待累计 86488.4 μs，退出 37
+    PID 15：被选中 2 次，运行窗口累计 13559.4 μs，就绪等待累计 38889.0 μs，退出 37
+    PID 16：被选中 2 次，运行窗口累计 14516.3 μs，就绪等待累计 47459.9 μs，退出 37
+    PID 17：被选中 3 次，运行窗口累计 14621.6 μs，就绪等待累计 70955.2 μs，退出 37
+    PID 18：被选中 2 次，运行窗口累计 13129.8 μs，就绪等待累计 51869.2 μs，退出 37
+    PID 19：被选中 2 次，运行窗口累计 12662.4 μs，就绪等待累计 54115.1 μs，退出 37
+    PID 20：被选中 2 次，运行窗口累计 11693.5 μs，就绪等待累计 55308.6 μs，退出 37
+    PID 21：被选中 3 次，运行窗口累计 15267.6 μs，就绪等待累计 33370.6 μs，退出 37
+    PID 22：被选中 2 次，运行窗口累计 15038.5 μs，就绪等待累计 28161.3 μs，退出 37
+    PID 23：被选中 2 次，运行窗口累计 13329.7 μs，就绪等待累计 5700.6 μs，退出 37
+    PID 24：被选中 3 次，运行窗口累计 14003.1 μs，就绪等待累计 80253.2 μs，退出 37
+    PID 25：被选中 2 次，运行窗口累计 16013.0 μs，就绪等待累计 59113.9 μs，退出 37
+    PID 26：被选中 3 次，运行窗口累计 18525.1 μs，就绪等待累计 78124.1 μs，退出 37
+    PID 27：被选中 2 次，运行窗口累计 14378.8 μs，就绪等待累计 67652.7 μs，退出 37
+    PID 28：被选中 2 次，运行窗口累计 15578.5 μs，就绪等待累计 70878.7 μs，退出 37
+    PID 29：被选中 4 次，运行窗口累计 14364.6 μs，就绪等待累计 83231.0 μs，退出 37
+    PID 30：被选中 2 次，运行窗口累计 16092.0 μs，就绪等待累计 61093.2 μs，退出 37
+    PID 31：被选中 3 次，运行窗口累计 16594.6 μs，就绪等待累计 85685.5 μs，退出 37
+    PID 32：被选中 2 次，运行窗口累计 15147.4 μs，就绪等待累计 64694.1 μs，退出 37
+    PID 33：被选中 2 次，运行窗口累计 13250.4 μs，就绪等待累计 68132.7 μs，退出 37
+    PID 34：被选中 3 次，运行窗口累计 13058.1 μs，就绪等待累计 85302.7 μs，退出 37
+    PID 35：被选中 2 次，运行窗口累计 15711.0 μs，就绪等待累计 69687.3 μs，退出 37
+    PID 36：被选中 3 次，运行窗口累计 14338.6 μs，就绪等待累计 31157.3 μs，退出 37
+    PID 37：被选中 3 次，运行窗口累计 15371.6 μs，就绪等待累计 78307.3 μs，退出 37
+    PID 38：被选中 2 次，运行窗口累计 17588.7 μs，就绪等待累计 31578.5 μs，退出 37
+    PID 39：被选中 3 次，运行窗口累计 14520.5 μs，就绪等待累计 78672.4 μs，退出 37
+    PID 40：被选中 2 次，运行窗口累计 13525.2 μs，就绪等待累计 51429.0 μs，退出 37
+    PID 41：被选中 3 次，运行窗口累计 15096.5 μs，就绪等待累计 63737.6 μs，退出 37
+    PID 42：被选中 2 次，运行窗口累计 15558.3 μs，就绪等待累计 57168.9 μs，退出 37
+    PID 43：被选中 3 次，运行窗口累计 15709.7 μs，就绪等待累计 61967.0 μs，退出 37
+    PID 44：被选中 3 次，运行窗口累计 14256.7 μs，就绪等待累计 98244.1 μs，退出 37
+    PID 45：被选中 2 次，运行窗口累计 17939.5 μs，就绪等待累计 67341.9 μs，退出 37
+    PID 46：被选中 4 次，运行窗口累计 18932.1 μs，就绪等待累计 99738.0 μs，退出 37
+    PID 47：被选中 2 次，运行窗口累计 15504.0 μs，就绪等待累计 75173.5 μs，退出 37
+    PID 48：被选中 3 次，运行窗口累计 15443.2 μs，就绪等待累计 99976.6 μs，退出 37
+    PID 49：被选中 2 次，运行窗口累计 15954.8 μs，就绪等待累计 83047.8 μs，退出 37
+    PID 50：被选中 3 次，运行窗口累计 15380.9 μs，就绪等待累计 98399.2 μs，退出 37
+    PID 51：被选中 2 次，运行窗口累计 17898.3 μs，就绪等待累计 59712.8 μs，退出 37
+    PID 52：被选中 3 次，运行窗口累计 18381.6 μs，就绪等待累计 96960.6 μs，退出 37
+    PID 53：被选中 2 次，运行窗口累计 16458.8 μs，就绪等待累计 65245.9 μs，退出 37
+    PID 54：被选中 4 次，运行窗口累计 16298.3 μs，就绪等待累计 108843.5 μs，退出 37
+    PID 55：被选中 2 次，运行窗口累计 15146.2 μs，就绪等待累计 72788.4 μs，退出 37
+    PID 56：被选中 3 次，运行窗口累计 19359.9 μs，就绪等待累计 96493.0 μs，退出 37
+    PID 57：被选中 3 次，运行窗口累计 19271.5 μs，就绪等待累计 43850.3 μs，退出 37
+  各批次同负载工作进程的派发次数分布（不等同 CPU 份额）：
+    窗口 1，PID 2–8：2–4 次，Jain 指数 0.9257
+    窗口 2，PID 9–15：2–4 次，Jain 指数 0.9257
+    窗口 3，PID 16–22：2–3 次，Jain 指数 0.9624
+    窗口 4，PID 23–29：2–4 次，Jain 指数 0.9257
+    窗口 5，PID 30–36：2–3 次，Jain 指数 0.9601
+    窗口 6，PID 37–43：2–3 次，Jain 指数 0.9643
+    窗口 7，PID 44–50：2–4 次，Jain 指数 0.9377
+    窗口 8，PID 51–57：2–4 次，Jain 指数 0.9377
+
+[通过] 进程专项第 1 轮 · 持续 CPU 负载与同权公平性
+
+[进行中] 进程专项第 2/2 轮 · 持续 CPU 负载与同权公平性
+  父进程退出值 37；空闲物理页 32626 → 32626；任务槽上限 8
+  准备：196.6 μs，任务槽峰值 1；创建成功／失败 0/0（ENOMEM 0），退出 0（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 0/0
+    每秒：创建 0.0，回收 0.0，主动＋时间片切换 0.0 次
+    就绪到下一次进入用户态前：最小／均值／最大 34.3/34.3/34.3 μs，P99 [34.3, 34.3] μs（1 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：未触发（0 样本）
+  稳定性窗口 1/8：109866.5 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 11/11
+    每秒：创建 63.7，回收 63.7，主动＋时间片切换 100.1 次
+    就绪到下一次进入用户态前：最小／均值／最大 2007.4/19836.1/40616.1 μs，P99 [26214.4, 40616.1] μs（20 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.4/12.3/45.7 μs，P99 [25.6, 45.7] μs（11 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 1178.5/1371.5/1739.8 μs，P99 [1638.4, 1739.8] μs（7 样本）
+    退出资源释放：最小／均值／最大 25.8/54.0/166.5 μs，P99 [102.4, 166.5] μs（7 样本）
+  稳定性窗口 2/8：114653.8 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 11/11
+    每秒：创建 61.1，回收 61.1，主动＋时间片切换 95.9 次
+    就绪到下一次进入用户态前：最小／均值／最大 8.0/22398.6/44219.3 μs，P99 [26214.4, 44219.3] μs（21 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.6/9.3/32.9 μs，P99 [25.6, 32.9] μs（11 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 1038.9/1255.2/1638.4 μs，P99 [1638.4, 1638.4] μs（7 样本）
+    退出资源释放：最小／均值／最大 24.9/33.5/43.6 μs，P99 [25.6, 43.6] μs（7 样本）
+  稳定性窗口 3/8：118220.8 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 12/12
+    每秒：创建 59.2，回收 59.2，主动＋时间片切换 101.5 次
+    就绪到下一次进入用户态前：最小／均值／最大 7.7/21141.0/50828.7 μs，P99 [26214.4, 50828.7] μs（22 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.5/5.7/7.2 μs，P99 [6.4, 7.2] μs（12 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 921.8/1224.6/1742.0 μs，P99 [1638.4, 1742.0] μs（7 样本）
+    退出资源释放：最小／均值／最大 21.7/47.2/122.1 μs，P99 [102.4, 122.1] μs（7 样本）
+  稳定性窗口 4/8：120150.8 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 12/12
+    每秒：创建 58.3，回收 58.3，主动＋时间片切换 99.9 次
+    就绪到下一次进入用户态前：最小／均值／最大 4.9/27660.2/59697.9 μs，P99 [52428.8, 59697.9] μs（22 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.8/5.6/8.4 μs，P99 [6.4, 8.4] μs（12 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 856.1/1366.5/2177.2 μs，P99 [1638.4, 2177.2] μs（7 样本）
+    退出资源释放：最小／均值／最大 25.0/34.7/40.9 μs，P99 [25.6, 40.9] μs（7 样本）
+  稳定性窗口 5/8：112674.7 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 11/11
+    每秒：创建 62.1，回收 62.1，主动＋时间片切换 97.6 次
+    就绪到下一次进入用户态前：最小／均值／最大 3.0/23620.3/50913.7 μs，P99 [26214.4, 50913.7] μs（21 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.8/5.1/7.5 μs，P99 [6.4, 7.5] μs（11 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 1022.8/1401.1/2116.8 μs，P99 [1638.4, 2116.8] μs（7 样本）
+    退出资源释放：最小／均值／最大 22.2/29.6/34.4 μs，P99 [25.6, 34.4] μs（7 样本）
+  稳定性窗口 6/8：117184.8 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 11/11
+    每秒：创建 59.7，回收 59.7，主动＋时间片切换 93.9 次
+    就绪到下一次进入用户态前：最小／均值／最大 6136.7/34099.7/69931.5 μs，P99 [52428.8, 69931.5] μs（20 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.5/4.8/6.4 μs，P99 [6.4, 6.4] μs（11 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 832.8/1134.1/1693.9 μs，P99 [1638.4, 1693.9] μs（7 样本）
+    退出资源释放：最小／均值／最大 29.5/44.6/112.3 μs，P99 [102.4, 112.3] μs（7 样本）
+  稳定性窗口 7/8：112661.1 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 11/11
+    每秒：创建 62.1，回收 62.1，主动＋时间片切换 97.6 次
+    就绪到下一次进入用户态前：最小／均值／最大 15.9/26162.4/61146.6 μs，P99 [52428.8, 61146.6] μs（20 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 2.5/5.8/9.6 μs，P99 [6.4, 9.6] μs（11 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 1024.5/1341.4/1824.8 μs，P99 [1638.4, 1824.8] μs（7 样本）
+    退出资源释放：最小／均值／最大 20.5/32.1/52.7 μs，P99 [51.2, 52.7] μs（7 样本）
+  稳定性窗口 8/8：116907.4 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 12/12
+    每秒：创建 59.9，回收 59.9，主动＋时间片切换 102.6 次
+    就绪到下一次进入用户态前：最小／均值／最大 3.9/26833.7/60910.8 μs，P99 [52428.8, 60910.8] μs（21 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.1/5.2/9.1 μs，P99 [6.4, 9.1] μs（12 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 784.1/1143.0/1687.2 μs，P99 [1638.4, 1687.2] μs（7 样本）
+    退出资源释放：最小／均值／最大 26.0/32.7/38.7 μs，P99 [26.0, 38.7] μs（7 样本）
+  父进程收尾：91.2 μs，任务槽峰值 1；创建成功／失败 0/0（ENOMEM 0），退出 1（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 0/0
+    每秒：创建 0.0，回收 0.0，主动＋时间片切换 0.0 次
+    就绪到下一次进入用户态前：未触发（0 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：最小／均值／最大 21.6/21.6/21.6 μs，P99 [21.6, 21.6] μs（1 样本）
+  全程：922607.7 μs，任务槽峰值 8；创建成功／失败 56/0（ENOMEM 0），退出 57（父进程也计入），父进程回收子进程 56
+    调度事件（触发／跨 PID）：主动 0/0，时间片 91/91
+    每秒：创建 60.7，回收 60.7，主动＋时间片切换 98.6 次
+    就绪到下一次进入用户态前：最小／均值／最大 3.0/25032.9/69931.5 μs，P99 [52428.8, 69931.5] μs（168 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 2.5/6.7/45.7 μs，P99 [25.6, 45.7] μs（91 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 784.1/1279.7/2177.2 μs，P99 [1638.4, 2177.2] μs（56 样本）
+    退出资源释放：最小／均值／最大 20.5/38.2/166.5 μs，P99 [102.4, 166.5] μs（57 样本）
+  每进程数据（就绪累计与用户进入—陷入返回累计）：
+    PID 1：被选中 29 次，运行窗口累计 674.5 μs，就绪等待累计 565753.3 μs，退出 37
+    PID 2：被选中 3 次，运行窗口累计 13734.9 μs，就绪等待累计 69715.3 μs，退出 37
+    PID 3：被选中 2 次，运行窗口累计 12710.6 μs，就绪等待累计 30587.4 μs，退出 37
+    PID 4：被选中 2 次，运行窗口累计 14766.9 μs，就绪等待累计 31905.5 μs，退出 37
+    PID 5：被选中 3 次，运行窗口累计 13787.9 μs，就绪等待累计 57237.5 μs，退出 37
+    PID 6：被选中 2 次，运行窗口累计 14956.5 μs，就绪等待累计 47615.7 μs，退出 37
+    PID 7：被选中 2 次，运行窗口累计 14616.5 μs，就绪等待累计 51207.7 μs，退出 37
+    PID 8：被选中 3 次，运行窗口累计 13859.1 μs，就绪等待累计 56579.5 μs，退出 37
+    PID 9：被选中 2 次，运行窗口累计 12501.5 μs，就绪等待累计 37837.1 μs，退出 37
+    PID 10：被选中 3 次，运行窗口累计 13845.9 μs，就绪等待累计 79887.2 μs，退出 37
+    PID 11：被选中 2 次，运行窗口累计 15947.3 μs，就绪等待累计 41335.6 μs，退出 37
+    PID 12：被选中 3 次，运行窗口累计 14422.3 μs，就绪等待累计 77097.4 μs，退出 37
+    PID 13：被选中 2 次，运行窗口累计 19226.9 μs，就绪等待累计 39531.8 μs，退出 37
+    PID 14：被选中 3 次，运行窗口累计 15802.1 μs，就绪等待累计 50319.3 μs，退出 37
+    PID 15：被选中 2 次，运行窗口累计 13187.6 μs，就绪等待累计 46766.9 μs，退出 37
+    PID 16：被选中 3 次，运行窗口累计 15728.9 μs，就绪等待累计 68259.1 μs，退出 37
+    PID 17：被选中 2 次，运行窗口累计 13818.9 μs，就绪等待累计 19382.1 μs，退出 37
+    PID 18：被选中 3 次，运行窗口累计 15819.2 μs，就绪等待累计 73339.5 μs，退出 37
+    PID 19：被选中 2 次，运行窗口累计 13022.5 μs，就绪等待累计 58717.5 μs，退出 37
+    PID 20：被选中 2 次，运行窗口累计 14480.4 μs，就绪等待累计 60641.0 μs，退出 37
+    PID 21：被选中 4 次，运行窗口累计 19163.1 μs，就绪等待累计 72550.9 μs，退出 37
+    PID 22：被选中 2 次，运行窗口累计 16493.2 μs，就绪等待累计 66039.8 μs，退出 37
+    PID 23：被选中 2 次，运行窗口累计 14518.7 μs，就绪等待累计 58219.3 μs，退出 37
+    PID 24：被选中 3 次，运行窗口累计 14777.4 μs，就绪等待累计 91973.4 μs，退出 37
+    PID 25：被选中 2 次，运行窗口累计 18126.7 μs，就绪等待累计 62896.1 μs，退出 37
+    PID 26：被选中 3 次，运行窗口累计 14746.9 μs，就绪等待累计 92633.3 μs，退出 37
+    PID 27：被选中 2 次，运行窗口累计 19508.0 μs，就绪等待累计 71232.2 μs，退出 37
+    PID 28：被选中 3 次，运行窗口累计 14072.8 μs，就绪等待累计 94594.5 μs，退出 37
+    PID 29：被选中 3 次，运行窗口累计 13871.9 μs，就绪等待累计 36779.6 μs，退出 37
+    PID 30：被选中 2 次，运行窗口累计 13347.6 μs，就绪等待累计 48676.4 μs，退出 37
+    PID 31：被选中 3 次，运行窗口累计 14919.0 μs，就绪等待累计 80851.3 μs，退出 37
+    PID 32：被选中 2 次，运行窗口累计 14035.9 μs，就绪等待累计 53919.4 μs，退出 37
+    PID 33：被选中 2 次，运行窗口累计 14976.6 μs，就绪等待累计 56818.5 μs，退出 37
+    PID 34：被选中 3 次，运行窗口累计 17488.5 μs，就绪等待累计 80281.2 μs，退出 37
+    PID 35：被选中 3 次，运行窗口累计 14396.1 μs，就绪等待累计 38362.0 μs，退出 37
+    PID 36：被选中 2 次，运行窗口累计 12854.3 μs，就绪等待累计 38423.7 μs，退出 37
+    PID 37：被选中 2 次，运行窗口累计 15938.7 μs，就绪等待累计 67411.8 μs，退出 37
+    PID 38：被选中 3 次，运行窗口累计 15522.0 μs，就绪等待累计 92966.8 μs，退出 37
+    PID 39：被选中 2 次，运行窗口累计 14774.3 μs，就绪等待累计 74640.2 μs，退出 37
+    PID 40：被选中 2 次，运行窗口累计 15050.4 μs，就绪等待累计 78385.1 μs，退出 37
+    PID 41：被选中 3 次，运行窗口累计 15119.2 μs，就绪等待累计 95167.0 μs，退出 37
+    PID 42：被选中 2 次，运行窗口累计 15155.6 μs，就绪等待累计 81712.2 μs，退出 37
+    PID 43：被选中 3 次，运行窗口累计 16715.8 μs，就绪等待累计 92276.8 μs，退出 37
+    PID 44：被选中 3 次，运行窗口累计 12075.1 μs，就绪等待累计 69259.2 μs，退出 37
+    PID 45：被选中 2 次，运行窗口累计 14990.1 μs，就绪等待累计 59533.5 μs，退出 37
+    PID 46：被选中 2 次，运行窗口累计 15287.4 μs，就绪等待累计 62539.7 μs，退出 37
+    PID 47：被选中 3 次，运行窗口累计 15075.9 μs，就绪等待累计 80934.9 μs，退出 37
+    PID 48：被选中 2 次，运行窗口累计 14304.1 μs，就绪等待累计 65377.8 μs，退出 37
+    PID 49：被选中 3 次，运行窗口累计 16557.5 μs，就绪等待累计 77695.7 μs，退出 37
+    PID 50：被选中 2 次，运行窗口累计 14161.7 μs，就绪等待累计 73292.1 μs，退出 37
+    PID 51：被选中 3 次，运行窗口累计 13840.6 μs，就绪等待累计 67343.1 μs，退出 37
+    PID 52：被选中 2 次，运行窗口累计 15446.4 μs，就绪等待累计 61167.1 μs，退出 37
+    PID 53：被选中 4 次，运行窗口累计 15910.1 μs，就绪等待累计 88412.9 μs，退出 37
+    PID 54：被选中 2 次，运行窗口累计 19538.8 μs，就绪等待累计 68115.2 μs，退出 37
+    PID 55：被选中 3 次，运行窗口累计 14151.5 μs，就绪等待累计 86392.2 μs，退出 37
+    PID 56：被选中 2 次，运行窗口累计 14022.4 μs，就绪等待累计 76085.0 μs，退出 37
+    PID 57：被选中 2 次，运行窗口累计 15275.4 μs，就绪等待累计 78852.5 μs，退出 37
+  各批次同负载工作进程的派发次数分布（不等同 CPU 份额）：
+    窗口 1，PID 2–8：2–3 次，Jain 指数 0.9601
+    窗口 2，PID 9–15：2–3 次，Jain 指数 0.9601
+    窗口 3，PID 16–22：2–4 次，Jain 指数 0.9257
+    窗口 4，PID 23–29：2–3 次，Jain 指数 0.9643
+    窗口 5，PID 30–36：2–3 次，Jain 指数 0.9601
+    窗口 6，PID 37–43：2–3 次，Jain 指数 0.9601
+    窗口 7，PID 44–50：2–3 次，Jain 指数 0.9601
+    窗口 8，PID 51–57：2–4 次，Jain 指数 0.9257
+
+[通过] 进程专项第 2 轮 · 持续 CPU 负载与同权公平性
+
+[进行中] 进程专项第 2/2 轮 · 主动让出 CPU
+  父进程退出值 37；空闲物理页 32626 → 32626；任务槽上限 8
+  准备：234.0 μs，任务槽峰值 1；创建成功／失败 0/0（ENOMEM 0），退出 0（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 0/0
+    每秒：创建 0.0，回收 0.0，主动＋时间片切换 0.0 次
+    就绪到下一次进入用户态前：最小／均值／最大 44.2/44.2/44.2 μs，P99 [44.2, 44.2] μs（1 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：未触发（0 样本）
+  7 个工作进程反复主动让出：14884.2 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 896/896，时间片 2/2
+    每秒：创建 470.3，回收 470.3，主动＋时间片切换 60332.4 次
+    就绪到下一次进入用户态前：最小／均值／最大 2.2/66.1/6777.3 μs，P99 [204.8, 409.5] μs（908 样本）
+    主动切换：内核识别到下个进程进入用户态前：最小／均值／最大 1.7/1.9/26.2 μs，P99 [1.7, 3.1] μs（896 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.0/18.9/34.7 μs，P99 [25.6, 34.7] μs（2 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 1003.9/1223.6/1976.3 μs，P99 [1638.4, 1976.3] μs（7 样本）
+    退出资源释放：最小／均值／最大 24.9/30.7/55.8 μs，P99 [51.2, 55.8] μs（7 样本）
+  父进程收尾：49.0 μs，任务槽峰值 1；创建成功／失败 0/0（ENOMEM 0），退出 1（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 0/0
+    每秒：创建 0.0，回收 0.0，主动＋时间片切换 0.0 次
+    就绪到下一次进入用户态前：未触发（0 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：最小／均值／最大 16.7/16.7/16.7 μs，P99 [16.7, 16.7] μs（1 样本）
+  全程：15167.2 μs，任务槽峰值 8；创建成功／失败 7/0（ENOMEM 0），退出 8（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 896/896，时间片 2/2
+    每秒：创建 461.5，回收 461.5，主动＋时间片切换 59206.7 次
+    就绪到下一次进入用户态前：最小／均值／最大 2.2/66.1/6777.3 μs，P99 [204.8, 409.5] μs（909 样本）
+    主动切换：内核识别到下个进程进入用户态前：最小／均值／最大 1.7/1.9/26.2 μs，P99 [1.7, 3.1] μs（896 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.0/18.9/34.7 μs，P99 [25.6, 34.7] μs（2 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 1003.9/1223.6/1976.3 μs，P99 [1638.4, 1976.3] μs（7 样本）
+    退出资源释放：最小／均值／最大 16.7/28.9/55.8 μs，P99 [51.2, 55.8] μs（8 样本）
+  每进程数据（就绪累计与用户进入—陷入返回累计）：
+    PID 1：被选中 5 次，运行窗口累计 125.9 μs，就绪等待累计 420.6 μs，退出 37
+    PID 2：被选中 129 次，运行窗口累计 169.3 μs，就绪等待累计 11702.0 μs，退出 37
+    PID 3：被选中 129 次，运行窗口累计 141.6 μs，就绪等待累计 10592.4 μs，退出 37
+    PID 4：被选中 129 次，运行窗口累计 134.4 μs，就绪等待累计 9568.1 μs，退出 37
+    PID 5：被选中 129 次，运行窗口累计 140.5 μs，就绪等待累计 8502.5 μs，退出 37
+    PID 6：被选中 129 次，运行窗口累计 152.8 μs，就绪等待累计 7537.6 μs，退出 37
+    PID 7：被选中 129 次，运行窗口累计 186.4 μs，就绪等待累计 6449.9 μs，退出 37
+    PID 8：被选中 130 次，运行窗口累计 136.5 μs，就绪等待累计 5285.9 μs，退出 37
+
+[通过] 进程专项第 2 轮 · 主动让出 CPU
+
+[进行中] 进程专项第 2/2 轮 · 任务槽饱和与恢复
+  父进程退出值 37；空闲物理页 32626 → 32626；任务槽上限 8
+  准备：200.5 μs，任务槽峰值 1；创建成功／失败 0/0（ENOMEM 0），退出 0（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 0/0
+    每秒：创建 0.0，回收 0.0，主动＋时间片切换 0.0 次
+    就绪到下一次进入用户态前：最小／均值／最大 38.9/38.9/38.9 μs，P99 [38.9, 38.9] μs（1 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：未触发（0 样本）
+  填满任务槽并验证超限拒绝：50295.8 μs，任务槽峰值 8；创建成功／失败 7/4（ENOMEM 4），退出 0（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 5/5
+    每秒：创建 139.2，回收 0.0，主动＋时间片切换 99.4 次
+    就绪到下一次进入用户态前：最小／均值／最大 4217.1/21547.1/40072.7 μs，P99 [26214.4, 40072.7] μs（5 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.6/14.0/54.7 μs，P99 [51.2, 54.7] μs（5 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 1129.6/1384.9/1723.3 μs，P99 [1638.4, 1723.3] μs（7 样本）
+    退出资源释放：未触发（0 样本）
+  等待并回收 7 个子进程：66977.4 μs，任务槽峰值 8；创建成功／失败 0/0（ENOMEM 0），退出 7（父进程也计入），父进程回收子进程 7
+    调度事件（触发／跨 PID）：主动 0/0，时间片 7/7
+    每秒：创建 0.0，回收 104.5，主动＋时间片切换 104.5 次
+    就绪到下一次进入用户态前：最小／均值／最大 2.8/17547.2/35140.2 μs，P99 [26214.4, 35140.2] μs（18 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.2/5.5/8.1 μs，P99 [6.4, 8.1] μs（7 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：最小／均值／最大 23.6/36.1/70.2 μs，P99 [51.2, 70.2] μs（7 样本）
+  恢复后重新创建和回收：3020.4 μs，任务槽峰值 2；创建成功／失败 2/0（ENOMEM 0），退出 2（父进程也计入），父进程回收子进程 2
+    调度事件（触发／跨 PID）：主动 2/2，时间片 0/0
+    每秒：创建 662.2，回收 662.2，主动＋时间片切换 662.2 次
+    就绪到下一次进入用户态前：最小／均值／最大 16.7/57.3/100.4 μs，P99 [51.2, 100.4] μs（4 样本）
+    主动切换：内核识别到下个进程进入用户态前：最小／均值／最大 2.6/23.7/44.8 μs，P99 [25.6, 44.8] μs（2 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 947.4/1391.5/1835.6 μs，P99 [1638.4, 1835.6] μs（2 样本）
+    退出资源释放：最小／均值／最大 21.2/22.6/24.0 μs，P99 [21.2, 24.0] μs（2 样本）
+  父进程收尾：44.7 μs，任务槽峰值 1；创建成功／失败 0/0（ENOMEM 0），退出 1（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 0/0
+    每秒：创建 0.0，回收 0.0，主动＋时间片切换 0.0 次
+    就绪到下一次进入用户态前：未触发（0 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：最小／均值／最大 16.3/16.3/16.3 μs，P99 [16.3, 16.3] μs（1 样本）
+  全程：120538.8 μs，任务槽峰值 8；创建成功／失败 9/4（ENOMEM 4），退出 10（父进程也计入），父进程回收子进程 9
+    调度事件（触发／跨 PID）：主动 2/2，时间片 12/12
+    每秒：创建 74.7，回收 74.7，主动＋时间片切换 116.1 次
+    就绪到下一次进入用户态前：最小／均值／最大 2.8/15137.6/40072.7 μs，P99 [26214.4, 40072.7] μs（28 样本）
+    主动切换：内核识别到下个进程进入用户态前：最小／均值／最大 2.6/23.7/44.8 μs，P99 [25.6, 44.8] μs（2 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.2/9.0/54.7 μs，P99 [51.2, 54.7] μs（12 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 947.4/1386.4/1835.6 μs，P99 [1638.4, 1835.6] μs（9 样本）
+    退出资源释放：最小／均值／最大 16.3/31.4/70.2 μs，P99 [51.2, 70.2] μs（10 样本）
+  每进程数据（就绪累计与用户进入—陷入返回累计）：
+    PID 1：被选中 8 次，运行窗口累计 268.1 μs，就绪等待累计 89342.1 μs，退出 37
+    PID 2：被选中 2 次，运行窗口累计 13400.0 μs，就绪等待累计 39357.3 μs，退出 37
+    PID 3：被选中 3 次，运行窗口累计 16532.5 μs，就绪等待累计 72302.2 μs，退出 37
+    PID 4：被选中 2 次，运行窗口累计 14942.3 μs，就绪等待累计 41448.9 μs，退出 37
+    PID 5：被选中 2 次，运行窗口累计 13027.9 μs，就绪等待累计 44872.8 μs，退出 37
+    PID 6：被选中 3 次，运行窗口累计 15552.6 μs，就绪等待累计 51905.1 μs，退出 37
+    PID 7：被选中 2 次，运行窗口累计 12335.3 μs，就绪等待累计 37685.6 μs，退出 37
+    PID 8：被选中 4 次，运行窗口累计 20183.3 μs，就绪等待累计 46844.2 μs，退出 37
+    PID 9：被选中 1 次，运行窗口累计 11.9 μs，就绪等待累计 77.7 μs，退出 37
+    PID 10：被选中 1 次，运行窗口累计 4.2 μs，就绪等待累计 16.7 μs，退出 37
+
+[通过] 进程专项第 2 轮 · 任务槽饱和与恢复
+
+[进行中] 进程专项第 2/2 轮 · 进程生命周期
+  父进程退出值 37；空闲物理页 32626 → 32626；任务槽上限 8
+  准备：216.0 μs，任务槽峰值 1；创建成功／失败 0/0（ENOMEM 0），退出 0（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 0/0
+    每秒：创建 0.0，回收 0.0，主动＋时间片切换 0.0 次
+    就绪到下一次进入用户态前：最小／均值／最大 41.8/41.8/41.8 μs，P99 [41.8, 41.8] μs（1 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：未触发（0 样本）
+  8 批 × 1 个子进程：11162.6 μs，任务槽峰值 2；创建成功／失败 8/0（ENOMEM 0），退出 8（父进程也计入），父进程回收子进程 8
+    调度事件（触发／跨 PID）：主动 0/0，时间片 1/1
+    每秒：创建 716.7，回收 716.7，主动＋时间片切换 89.6 次
+    就绪到下一次进入用户态前：最小／均值／最大 2.4/34.5/157.6 μs，P99 [102.4, 157.6] μs（16 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 29.0/29.0/29.0 μs，P99 [29.0, 29.0] μs（1 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 1069.9/1240.7/1900.5 μs，P99 [1638.4, 1900.5] μs（8 样本）
+    退出资源释放：最小／均值／最大 23.8/34.1/52.1 μs，P99 [51.2, 52.1] μs（8 样本）
+  8 批 × 3 个子进程：26858.8 μs，任务槽峰值 4；创建成功／失败 24/0（ENOMEM 0），退出 24（父进程也计入），父进程回收子进程 24
+    调度事件（触发／跨 PID）：主动 0/0，时间片 3/3
+    每秒：创建 893.6，回收 893.6，主动＋时间片切换 111.7 次
+    就绪到下一次进入用户态前：最小／均值／最大 2.1/614.5/2197.0 μs，P99 [1638.4, 2197.0] μs（35 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 3.5/4.0/4.6 μs，P99 [3.5, 4.6] μs（3 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 842.7/1055.7/1419.6 μs，P99 [842.7, 1419.6] μs（24 样本）
+    退出资源释放：最小／均值／最大 19.1/22.1/28.2 μs，P99 [25.6, 28.2] μs（24 样本）
+  8 批 × 7 个子进程：63248.9 μs，任务槽峰值 8；创建成功／失败 56/0（ENOMEM 0），退出 56（父进程也计入），父进程回收子进程 56
+    调度事件（触发／跨 PID）：主动 0/0，时间片 6/6
+    每秒：创建 885.4，回收 885.4，主动＋时间片切换 94.9 次
+    就绪到下一次进入用户态前：最小／均值／最大 2.8/2069.5/6498.0 μs，P99 [3276.8, 6498.0] μs（69 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 2.6/3.9/6.3 μs，P99 [3.2, 6.3] μs（6 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 817.2/1069.4/1943.7 μs，P99 [1638.4, 1943.7] μs（56 样本）
+    退出资源释放：最小／均值／最大 18.7/24.4/79.2 μs，P99 [51.2, 79.2] μs（56 样本）
+  父进程收尾：60.4 μs，任务槽峰值 1；创建成功／失败 0/0（ENOMEM 0），退出 1（父进程也计入），父进程回收子进程 0
+    调度事件（触发／跨 PID）：主动 0/0，时间片 0/0
+    每秒：创建 0.0，回收 0.0，主动＋时间片切换 0.0 次
+    就绪到下一次进入用户态前：未触发（0 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    创建并装载 ELF（成功）：未触发（0 样本）
+    退出资源释放：最小／均值／最大 15.7/15.7/15.7 μs，P99 [15.7, 15.7] μs（1 样本）
+  全程：101546.7 μs，任务槽峰值 8；创建成功／失败 88/0（ENOMEM 0），退出 89（父进程也计入），父进程回收子进程 88
+    调度事件（触发／跨 PID）：主动 0/0，时间片 10/10
+    每秒：创建 866.6，回收 866.6，主动＋时间片切换 98.5 次
+    就绪到下一次进入用户态前：最小／均值／最大 2.1/1362.8/6498.0 μs，P99 [3276.8, 6498.0] μs（121 样本）
+    主动切换：内核识别到下个进程进入用户态前：未触发（0 样本）
+    时间片切换：内核识别到下个进程进入用户态前：最小／均值／最大 2.6/6.5/29.0 μs，P99 [25.6, 29.0] μs（10 样本）
+    创建并装载 ELF（成功）：最小／均值／最大 817.2/1081.2/1943.7 μs，P99 [1638.4, 1943.7] μs（88 样本）
+    退出资源释放：最小／均值／最大 15.7/24.6/79.2 μs，P99 [51.2, 79.2] μs（89 样本）
+  每进程数据（就绪累计与用户进入—陷入返回累计）：
+    PID 1：被选中 33 次，运行窗口累计 775.4 μs，就绪等待累计 2562.8 μs，退出 37
+    PID 2：被选中 1 次，运行窗口累计 5.7 μs，就绪等待累计 157.6 μs，退出 37
+    PID 3：被选中 1 次，运行窗口累计 4.9 μs，就绪等待累计 35.3 μs，退出 37
+    PID 4：被选中 1 次，运行窗口累计 5.7 μs，就绪等待累计 84.5 μs，退出 37
+    PID 5：被选中 1 次，运行窗口累计 17.4 μs，就绪等待累计 26.9 μs，退出 37
+    PID 6：被选中 1 次，运行窗口累计 7.4 μs，就绪等待累计 12.1 μs，退出 37
+    PID 7：被选中 1 次，运行窗口累计 7.7 μs，就绪等待累计 12.8 μs，退出 37
+    PID 8：被选中 1 次，运行窗口累计 32.3 μs，就绪等待累计 41.0 μs，退出 37
+    PID 9：被选中 1 次，运行窗口累计 13.5 μs，就绪等待累计 18.5 μs，退出 37
+    PID 10：被选中 1 次，运行窗口累计 19.2 μs，就绪等待累计 1469.7 μs，退出 37
+    PID 11：被选中 1 次，运行窗口累计 5.5 μs，就绪等待累计 85.4 μs，退出 37
+    PID 12：被选中 1 次，运行窗口累计 5.6 μs，就绪等待累计 42.3 μs，退出 37
+    PID 13：被选中 1 次，运行窗口累计 7.8 μs，就绪等待累计 2096.0 μs，退出 37
+    PID 14：被选中 1 次，运行窗口累计 3.9 μs，就绪等待累计 1108.5 μs，退出 37
+    PID 15：被选中 1 次，运行窗口累计 3.2 μs，就绪等待累计 80.3 μs，退出 37
+    PID 16：被选中 1 次，运行窗口累计 29.1 μs，就绪等待累计 2007.1 μs，退出 37
+    PID 17：被选中 1 次，运行窗口累计 3.4 μs，就绪等待累计 1113.0 μs，退出 37
+    PID 18：被选中 1 次，运行窗口累计 3.2 μs，就绪等待累计 122.0 μs，退出 37
+    PID 19：被选中 1 次，运行窗口累计 15.1 μs，就绪等待累计 1451.8 μs，退出 37
+    PID 20：被选中 1 次，运行窗口累计 4.5 μs，就绪等待累计 69.7 μs，退出 37
+    PID 21：被选中 1 次，运行窗口累计 6.7 μs，就绪等待累计 25.1 μs，退出 37
+    PID 22：被选中 1 次，运行窗口累计 20.8 μs，就绪等待累计 2083.5 μs，退出 37
+    PID 23：被选中 1 次，运行窗口累计 3.6 μs，就绪等待累计 1068.0 μs，退出 37
+    PID 24：被选中 1 次，运行窗口累计 3.1 μs，就绪等待累计 100.2 μs，退出 37
+    PID 25：被选中 1 次，运行窗口累计 17.5 μs，就绪等待累计 2197.0 μs，退出 37
+    PID 26：被选中 1 次，运行窗口累计 3.8 μs，就绪等待累计 1140.0 μs，退出 37
+    PID 27：被选中 1 次，运行窗口累计 3.7 μs，就绪等待累计 107.4 μs，退出 37
+    PID 28：被选中 1 次，运行窗口累计 33.3 μs，就绪等待累计 1456.4 μs，退出 37
+    PID 29：被选中 1 次，运行窗口累计 3.5 μs，就绪等待累计 96.3 μs，退出 37
+    PID 30：被选中 1 次，运行窗口累计 4.9 μs，就绪等待累计 22.0 μs，退出 37
+    PID 31：被选中 1 次，运行窗口累计 5.6 μs，就绪等待累计 1933.1 μs，退出 37
+    PID 32：被选中 1 次，运行窗口累计 3.1 μs，就绪等待累计 975.6 μs，退出 37
+    PID 33：被选中 1 次，运行窗口累计 2.8 μs，就绪等待累计 71.6 μs，退出 37
+    PID 34：被选中 1 次，运行窗口累计 36.8 μs，就绪等待累计 5051.5 μs，退出 37
+    PID 35：被选中 1 次，运行窗口累计 5.4 μs，就绪等待累计 4050.9 μs，退出 37
+    PID 36：被选中 1 次，运行窗口累计 3.8 μs，就绪等待累计 2821.6 μs，退出 37
+    PID 37：被选中 1 次，运行窗口累计 3.5 μs，就绪等待累计 1647.5 μs，退出 37
+    PID 38：被选中 1 次，运行窗口累计 6.5 μs，就绪等待累计 256.9 μs，退出 37
+    PID 39：被选中 1 次，运行窗口累计 9.8 μs，就绪等待累计 1309.2 μs，退出 37
+    PID 40：被选中 1 次，运行窗口累计 5.8 μs，就绪等待累计 174.1 μs，退出 37
+    PID 41：被选中 1 次，运行窗口累计 13.6 μs，就绪等待累计 5725.8 μs，退出 37
+    PID 42：被选中 1 次，运行窗口累计 3.8 μs，就绪等待累计 4703.8 μs，退出 37
+    PID 43：被选中 1 次，运行窗口累计 3.0 μs，就绪等待累计 3779.3 μs，退出 37
+    PID 44：被选中 1 次，运行窗口累计 2.9 μs，就绪等待累计 2938.5 μs，退出 37
+    PID 45：被选中 1 次，运行窗口累计 2.8 μs，就绪等待累计 2125.7 μs，退出 37
+    PID 46：被选中 1 次，运行窗口累计 3.0 μs，就绪等待累计 1205.8 μs，退出 37
+    PID 47：被选中 1 次，运行窗口累计 3.0 μs，就绪等待累计 200.9 μs，退出 37
+    PID 48：被选中 1 次，运行窗口累计 8.9 μs，就绪等待累计 6206.8 μs，退出 37
+    PID 49：被选中 1 次，运行窗口累计 3.4 μs，就绪等待累计 5184.3 μs，退出 37
+    PID 50：被选中 1 次，运行窗口累计 3.1 μs，就绪等待累计 4114.2 μs，退出 37
+    PID 51：被选中 1 次，运行窗口累计 3.0 μs，就绪等待累计 3009.9 μs，退出 37
+    PID 52：被选中 1 次，运行窗口累计 3.6 μs，就绪等待累计 2046.5 μs，退出 37
+    PID 53：被选中 1 次，运行窗口累计 3.1 μs，就绪等待累计 1137.8 μs，退出 37
+    PID 54：被选中 1 次，运行窗口累计 7.9 μs，就绪等待累计 207.5 μs，退出 37
+    PID 55：被选中 1 次，运行窗口累计 6.5 μs，就绪等待累计 2340.1 μs，退出 37
+    PID 56：被选中 1 次，运行窗口累计 3.5 μs，就绪等待累计 1385.9 μs，退出 37
+    PID 57：被选中 1 次，运行窗口累计 3.0 μs，就绪等待累计 76.9 μs，退出 37
+    PID 58：被选中 1 次，运行窗口累计 6.9 μs，就绪等待累计 2977.8 μs，退出 37
+    PID 59：被选中 1 次，运行窗口累计 3.5 μs，就绪等待累计 2052.3 μs，退出 37
+    PID 60：被选中 1 次，运行窗口累计 3.1 μs，就绪等待累计 1022.1 μs，退出 37
+    PID 61：被选中 1 次，运行窗口累计 3.0 μs，就绪等待累计 125.5 μs，退出 37
+    PID 62：被选中 1 次，运行窗口累计 18.3 μs，就绪等待累计 4636.0 μs，退出 37
+    PID 63：被选中 1 次，运行窗口累计 4.1 μs，就绪等待累计 3746.8 μs，退出 37
+    PID 64：被选中 1 次，运行窗口累计 3.6 μs，就绪等待累计 2603.3 μs，退出 37
+    PID 65：被选中 1 次，运行窗口累计 3.3 μs，就绪等待累计 1482.7 μs，退出 37
+    PID 66：被选中 1 次，运行窗口累计 2.9 μs，就绪等待累计 164.7 μs，退出 37
+    PID 67：被选中 1 次，运行窗口累计 17.3 μs，就绪等待累计 1372.2 μs，退出 37
+    PID 68：被选中 1 次，运行窗口累计 4.1 μs，就绪等待累计 108.5 μs，退出 37
+    PID 69：被选中 1 次，运行窗口累计 21.6 μs，就绪等待累计 6185.5 μs，退出 37
+    PID 70：被选中 1 次，运行窗口累计 4.4 μs，就绪等待累计 5149.5 μs，退出 37
+    PID 71：被选中 1 次，运行窗口累计 3.6 μs，就绪等待累计 4055.4 μs，退出 37
+    PID 72：被选中 1 次，运行窗口累计 3.1 μs，就绪等待累计 3068.0 μs，退出 37
+    PID 73：被选中 1 次，运行窗口累计 3.4 μs，就绪等待累计 2140.8 μs，退出 37
+    PID 74：被选中 1 次，运行窗口累计 3.8 μs，就绪等待累计 238.6 μs，退出 37
+    PID 75：被选中 1 次，运行窗口累计 5.2 μs，就绪等待累计 47.7 μs，退出 37
+    PID 76：被选中 1 次，运行窗口累计 72.2 μs，就绪等待累计 6498.0 μs，退出 37
+    PID 77：被选中 1 次，运行窗口累计 6.0 μs，就绪等待累计 5521.1 μs，退出 37
+    PID 78：被选中 1 次，运行窗口累计 3.9 μs，就绪等待累计 4508.3 μs，退出 37
+    PID 79：被选中 1 次，运行窗口累计 5.4 μs，就绪等待累计 3366.0 μs，退出 37
+    PID 80：被选中 1 次，运行窗口累计 18.9 μs，就绪等待累计 2429.6 μs，退出 37
+    PID 81：被选中 1 次，运行窗口累计 3.4 μs，就绪等待累计 1387.6 μs，退出 37
+    PID 82：被选中 1 次，运行窗口累计 3.1 μs，就绪等待累计 334.1 μs，退出 37
+    PID 83：被选中 1 次，运行窗口累计 15.5 μs，就绪等待累计 30.1 μs，退出 37
+    PID 84：被选中 1 次，运行窗口累计 9.2 μs，就绪等待累计 4689.5 μs，退出 37
+    PID 85：被选中 1 次，运行窗口累计 3.8 μs，就绪等待累计 3672.7 μs，退出 37
+    PID 86：被选中 1 次，运行窗口累计 2.9 μs，就绪等待累计 2777.8 μs，退出 37
+    PID 87：被选中 1 次，运行窗口累计 2.7 μs，就绪等待累计 1791.2 μs，退出 37
+    PID 88：被选中 1 次，运行窗口累计 2.7 μs，就绪等待累计 972.6 μs，退出 37
+    PID 89：被选中 1 次，运行窗口累计 2.5 μs，就绪等待累计 167.4 μs，退出 37
+
+[通过] 进程专项第 2 轮 · 进程生命周期
+
+跨轮摘要（中位数，P99 区间由各轮单独报告，不拼成总体 P99）
+  进程生命周期：全程 99994.4 μs；每秒创建 880.3，回收 880.3，主动切换 0.0，时间片切换 100.0
+  任务槽饱和与恢复：全程 121065.1 μs；每秒创建 74.3，回收 74.3，主动切换 16.5，时间片切换 99.1
+  主动让出 CPU：全程 14859.6 μs；每秒创建 471.3，回收 471.3，主动切换 60323.6，时间片切换 134.7
+  持续 CPU 负载与同权公平性：全程 942828.1 μs；每秒创建 59.4，回收 59.4，主动切换 0.0，时间片切换 98.6
+切换时间不含完整陷入和返回，也不等于纯汇编寄存器切换；全程速率含该工作负载的等待。
+
+[4/6] 内存管理性能
+内存管理微基准：单核 QEMU virt，128 MiB，10 MHz 来宾时钟。
+每轮数据保存至：/home/mzf/competition/clock-ab.rVE3p2/try1/build/mem-bench-20261205T064325266157Z.csv
+[进行中] 1/6 物理页分配与释放
+
+第 1 轮 · 物理页分配与释放（最小 / 平均 / 最大）
+  初始空闲 32626 页，结束空闲 32626 页
+  时钟读数对照：0.00 / 0.08 / 5.40 μs（256 次）
+  压力 0%：持有 0 页，采样前空闲 32626 页
+    分配：3.70 / 4.20 / 17.60 μs（256 次）
+    释放：3.60 / 3.99 / 10.50 μs（256 次）
+  压力 25%：持有 8156 页，采样前空闲 24470 页
+    分配：3.30 / 3.50 / 6.30 μs（256 次）
+    释放：3.20 / 3.58 / 31.50 μs（256 次）
+  压力 50%：持有 16313 页，采样前空闲 16313 页
+    分配：3.40 / 3.88 / 16.30 μs（256 次）
+    释放：3.30 / 3.71 / 36.60 μs（256 次）
+  压力 75%：持有 24469 页，采样前空闲 8157 页
+    分配：3.90 / 4.19 / 13.70 μs（256 次）
+    释放：3.80 / 4.08 / 23.80 μs（256 次）
+
+[通过] 第 1 轮：物理页分配与释放
+[进行中] 2/6 混合访问负载
+
+第 1 轮 · 混合访问负载（最小 / 平均 / 最大）
+  缺页 357 次，失败 0 次，退出值 37
+  无交换 I/O：未触发（0 样本）
+  有交换 I/O：44.50 / 202.68 / 590.60 μs（357 次）
+  驻留峰值：PID 2，32 / 32 页（峰值 128 KiB）
+
+[通过] 第 1 轮：混合访问负载
+[进行中] 3/6 顺序访问负载
+
+第 1 轮 · 顺序访问负载（最小 / 平均 / 最大）
+  缺页 561 次，失败 0 次，退出值 37
+  无交换 I/O：未触发（0 样本）
+  有交换 I/O：40.10 / 163.70 / 640.30 μs（561 次）
+  驻留峰值：PID 1，32 / 32 页（峰值 128 KiB）
+
+[通过] 第 1 轮：顺序访问负载
+[进行中] 4/6 顺序访问负载
+
+第 2 轮 · 顺序访问负载（最小 / 平均 / 最大）
+  缺页 561 次，失败 0 次，退出值 37
+  无交换 I/O：未触发（0 样本）
+  有交换 I/O：47.40 / 164.04 / 1141.30 μs（561 次）
+  驻留峰值：PID 1，32 / 32 页（峰值 128 KiB）
+
+[通过] 第 2 轮：顺序访问负载
+[进行中] 5/6 混合访问负载
+
+第 2 轮 · 混合访问负载（最小 / 平均 / 最大）
+  缺页 357 次，失败 0 次，退出值 37
+  无交换 I/O：未触发（0 样本）
+  有交换 I/O：47.40 / 200.20 / 659.70 μs（357 次）
+  驻留峰值：PID 2，32 / 32 页（峰值 128 KiB）
+
+[通过] 第 2 轮：混合访问负载
+[进行中] 6/6 物理页分配与释放
+
+第 2 轮 · 物理页分配与释放（最小 / 平均 / 最大）
+  初始空闲 32626 页，结束空闲 32626 页
+  时钟读数对照：0.00 / 0.08 / 5.70 μs（256 次）
+  压力 0%：持有 0 页，采样前空闲 32626 页
+    分配：3.90 / 4.24 / 43.00 μs（256 次）
+    释放：3.80 / 4.32 / 44.50 μs（256 次）
+  压力 25%：持有 8156 页，采样前空闲 24470 页
+    分配：4.10 / 4.37 / 7.10 μs（256 次）
+    释放：4.10 / 4.43 / 32.80 μs（256 次）
+  压力 50%：持有 16313 页，采样前空闲 16313 页
+    分配：4.20 / 4.72 / 43.80 μs（256 次）
+    释放：4.20 / 5.17 / 127.80 μs（256 次）
+  压力 75%：持有 24469 页，采样前空闲 8157 页
+    分配：3.70 / 4.38 / 53.10 μs（256 次）
+    释放：3.60 / 3.86 / 23.60 μs（256 次）
+
+[通过] 第 2 轮：物理页分配与释放
+
+延迟统计：最小 / 加权平均 / 最大
+时钟读数对照（未扣除）：0.00 / 0.08 / 5.70 μs（512 次）
+占用初始空闲页 0%：分配 3.70 / 4.22 / 43.00 μs（512 次）；释放 3.60 / 4.15 / 44.50 μs（512 次）
+占用初始空闲页 25%：分配 3.30 / 3.94 / 7.10 μs（512 次）；释放 3.20 / 4.01 / 32.80 μs（512 次）
+占用初始空闲页 50%：分配 3.40 / 4.30 / 43.80 μs（512 次）；释放 3.30 / 4.44 / 127.80 μs（512 次）
+占用初始空闲页 75%：分配 3.70 / 4.28 / 53.10 μs（512 次）；释放 3.60 / 3.97 / 23.80 μs（512 次）
+混合访问负载：无交换 I/O 未触发（0 样本）；有交换 I/O 44.50 / 201.44 / 659.70 μs（714 次）
+  单进程可换页数据峰值 32 页（128 KiB，PID 2），各轮峰值中位数 32 页，上限 32 页
+顺序访问负载：无交换 I/O 未触发（0 样本）；有交换 I/O 40.10 / 163.87 / 1141.30 μs（1122 次）
+  单进程可换页数据峰值 32 页（128 KiB，PID 1），各轮峰值中位数 32 页，上限 32 页
+仅当前版本的测量，不是与 main 的对照。
+内存策略逐轮数据：/home/mzf/competition/clock-ab.rVE3p2/try1/build/mem-strategies-20261205T064329249690Z.csv
+
+[进行中] 策略第 1/2 轮 · 冷热页
+    扫描前访问热区 PID 1：8 次页访问，0 次缺页，交换读取 0 请求／0 字节，历时 60.9 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+    连续扫描冷区 PID 1：128 次页访问，113 次缺页，交换读取 113 请求／524288 字节，历时 8441.4 μs；邻页装入／使用／未用淘汰增量 15/15/0，结束时仍待判定 0 页
+    扫描后重访热区 PID 1：8 次页访问，8 次缺页，交换读取 8 请求／32768 字节，历时 581.4 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+[通过] 策略第 1 轮 · 冷热页
+
+[进行中] 策略第 1/2 轮 · 相邻访问／批量
+    32 次访问测量窗口 PID 1：32 次页访问，17 次缺页，交换读取 17 请求／131072 字节，历时 2152.7 μs；邻页装入／使用／未用淘汰增量 15/15/0，结束时仍待判定 0 页
+    后续驱逐（不计入 A/B 耗时） PID 1：64 次页访问，64 次缺页，交换读取 64 请求／262144 字节，历时 4439.7 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+[通过] 策略第 1 轮 · 相邻访问／批量
+
+[进行中] 策略第 1/2 轮 · 相邻访问／单页
+    32 次访问测量窗口 PID 1：32 次页访问，32 次缺页，交换读取 32 请求／131072 字节，历时 2751.4 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+    后续驱逐（不计入 A/B 耗时） PID 1：64 次页访问，64 次缺页，交换读取 64 请求／262144 字节，历时 4322.6 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+[通过] 策略第 1 轮 · 相邻访问／单页
+
+[进行中] 策略第 1/2 轮 · 跳过邻页／批量
+    32 次访问测量窗口 PID 1：32 次页访问，32 次缺页，交换读取 32 请求／192512 字节，历时 2992.4 μs；邻页装入／使用／未用淘汰增量 15/0/15，结束时仍待判定 0 页
+    后续驱逐（不计入 A/B 耗时） PID 1：64 次页访问，64 次缺页，交换读取 64 请求／262144 字节，历时 3669.7 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+[通过] 策略第 1 轮 · 跳过邻页／批量
+
+[进行中] 策略第 1/2 轮 · 跳过邻页／单页
+    32 次访问测量窗口 PID 1：32 次页访问，32 次缺页，交换读取 32 请求／131072 字节，历时 2418.1 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+    后续驱逐（不计入 A/B 耗时） PID 1：64 次页访问，64 次缺页，交换读取 64 请求／262144 字节，历时 4086.5 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+[通过] 策略第 1 轮 · 跳过邻页／单页
+
+[进行中] 策略第 1/2 轮 · 目标进程独跑
+    目标进程 PID 1：512 次页访问，0 次缺页，交换读取 0 请求／0 字节，历时 651250.4 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+[通过] 策略第 1 轮 · 目标进程独跑
+
+[进行中] 策略第 1/2 轮 · 目标进程与扫描混跑
+    目标进程 PID 1：512 次页访问，0 次缺页，交换读取 0 请求／0 字节，历时 648619.9 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+    扫描进程 PID 2：512 次页访问，497 次缺页，交换读取 497 请求／2097152 字节，历时 649148.5 μs；邻页装入／使用／未用淘汰增量 15/15/0，结束时仍待判定 0 页
+[通过] 策略第 1 轮 · 目标进程与扫描混跑
+  相邻访问：批量相对单页，读取请求差 -15，读取字节差 +0；测量和驱逐合计使用／未用淘汰 15/0 页。
+  跳过邻页：批量相对单页，读取请求差 +0，读取字节差 +61440；测量和驱逐合计使用／未用淘汰 0/15 页。
+  混跑相对独跑，目标进程缺页差 +0，用时差 -2630.5 μs。
+
+[进行中] 策略第 2/2 轮 · 目标进程与扫描混跑
+    目标进程 PID 1：512 次页访问，0 次缺页，交换读取 0 请求／0 字节，历时 650460.7 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+    扫描进程 PID 2：512 次页访问，497 次缺页，交换读取 497 请求／2097152 字节，历时 651034.9 μs；邻页装入／使用／未用淘汰增量 15/15/0，结束时仍待判定 0 页
+[通过] 策略第 2 轮 · 目标进程与扫描混跑
+
+[进行中] 策略第 2/2 轮 · 目标进程独跑
+    目标进程 PID 1：512 次页访问，0 次缺页，交换读取 0 请求／0 字节，历时 655870.7 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+[通过] 策略第 2 轮 · 目标进程独跑
+
+[进行中] 策略第 2/2 轮 · 跳过邻页／单页
+    32 次访问测量窗口 PID 1：32 次页访问，32 次缺页，交换读取 32 请求／131072 字节，历时 3029.9 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+    后续驱逐（不计入 A/B 耗时） PID 1：64 次页访问，64 次缺页，交换读取 64 请求／262144 字节，历时 4316.2 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+[通过] 策略第 2 轮 · 跳过邻页／单页
+
+[进行中] 策略第 2/2 轮 · 跳过邻页／批量
+    32 次访问测量窗口 PID 1：32 次页访问，32 次缺页，交换读取 32 请求／192512 字节，历时 3685.2 μs；邻页装入／使用／未用淘汰增量 15/0/15，结束时仍待判定 0 页
+    后续驱逐（不计入 A/B 耗时） PID 1：64 次页访问，64 次缺页，交换读取 64 请求／262144 字节，历时 4861.0 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+[通过] 策略第 2 轮 · 跳过邻页／批量
+
+[进行中] 策略第 2/2 轮 · 相邻访问／单页
+    32 次访问测量窗口 PID 1：32 次页访问，32 次缺页，交换读取 32 请求／131072 字节，历时 2839.3 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+    后续驱逐（不计入 A/B 耗时） PID 1：64 次页访问，64 次缺页，交换读取 64 请求／262144 字节，历时 4004.5 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+[通过] 策略第 2 轮 · 相邻访问／单页
+
+[进行中] 策略第 2/2 轮 · 相邻访问／批量
+    32 次访问测量窗口 PID 1：32 次页访问，17 次缺页，交换读取 17 请求／131072 字节，历时 1764.1 μs；邻页装入／使用／未用淘汰增量 15/15/0，结束时仍待判定 0 页
+    后续驱逐（不计入 A/B 耗时） PID 1：64 次页访问，64 次缺页，交换读取 64 请求／262144 字节，历时 3753.6 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+[通过] 策略第 2 轮 · 相邻访问／批量
+
+[进行中] 策略第 2/2 轮 · 冷热页
+    扫描前访问热区 PID 1：8 次页访问，0 次缺页，交换读取 0 请求／0 字节，历时 66.3 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+    连续扫描冷区 PID 1：128 次页访问，113 次缺页，交换读取 113 请求／524288 字节，历时 10329.1 μs；邻页装入／使用／未用淘汰增量 15/15/0，结束时仍待判定 0 页
+    扫描后重访热区 PID 1：8 次页访问，8 次缺页，交换读取 8 请求／32768 字节，历时 441.2 μs；邻页装入／使用／未用淘汰增量 0/0/0，结束时仍待判定 0 页
+[通过] 策略第 2 轮 · 冷热页
+  相邻访问：批量相对单页，读取请求差 -15，读取字节差 +0；测量和驱逐合计使用／未用淘汰 15/0 页。
+  跳过邻页：批量相对单页，读取请求差 +0，读取字节差 +61440；测量和驱逐合计使用／未用淘汰 0/15 页。
+  混跑相对独跑，目标进程缺页差 +0，用时差 -5410.0 μs。
+
+策略跨轮中位数（冷热仅冷扫；预读仅测量；混跑仅目标进程）：
+  冷热页：9385.2 μs
+  相邻访问／批量：1958.4 μs
+  相邻访问／单页：2795.3 μs
+  跳过邻页／批量：3338.8 μs
+  跳过邻页／单页：2724.0 μs
+  目标进程独跑：653560.6 μs
+  目标进程与扫描混跑：649540.3 μs
+用时是来宾墙钟，含观测边界开销和调度等待；不是单次缺页服务时间。
+
+[5/6] 文件系统性能
+文件系统专项：单核、根目录 16 槽、单文件最多 1 KiB；读是热内存路径，写包括同步写盘。
+IOPS 是来宾用户层文件读写次数／秒，不是物理设备请求数。MB/s 使用十进制。
+文件专项逐轮数据：/home/mzf/competition/clock-ab.rVE3p2/try1/build/fs-bench-20261205T064341587759Z.csv
+
+[进行中] 文件专项第 1/2 轮 · 顺序带宽与小块 I/O
+  按文件编号整文件访问 · 写：1024 次，1048576 字节，逻辑 IOPS 1648.3，1.688 MB/s（调用累计，不是端到端；621240.8 μs）
+    延迟最小／平均／最大 399.8/606.7/1280.7 μs；P99 819.2–1280.7 μs；P99.9 819.2–1280.7 μs
+  按文件编号整文件访问 · 读：1024 次，1048576 字节，逻辑 IOPS 118051.2，120.884 MB/s（调用累计，不是端到端；8674.2 μs）
+    延迟最小／平均／最大 7.1/8.5/210.3 μs；P99 12.8–25.5 μs；P99.9 102.4–204.7 μs
+  小块／伪随机文件顺序 · 读：1024 次，65536 字节，逻辑 IOPS 160463.8，10.270 MB/s（调用累计，不是端到端；6381.5 μs）
+    延迟最小／平均／最大 5.4/6.2/58.8 μs；P99 12.8–25.5 μs；P99.9 25.6–51.1 μs
+  小块／伪随机文件顺序 · 写：1024 次，65536 字节，逻辑 IOPS 1646.1，0.105 MB/s（调用累计，不是端到端；622094.7 μs）
+    延迟最小／平均／最大 392.7/607.5/1884.7 μs；P99 819.2–1638.3 μs；P99.9 819.2–1638.3 μs
+
+[通过] 文件专项第 1 轮 · 顺序带宽与小块 I/O
+
+[进行中] 文件专项第 1/2 轮 · 元数据操作
+  元数据 · 创建：15 次，0 字节，968.1 ops/s（调用累计，不是端到端；15493.9 μs）
+    延迟最小／平均／最大 635.5/1032.9/1427.2 μs；P99 样本不足（15<100，最近秩落在最大值）；P99.9 样本不足（15<1000，最近秩落在最大值）
+  元数据 · 打开已有文件：2048 次，0 字节，163092.4 ops/s（调用累计，不是端到端；12557.3 μs）
+    延迟最小／平均／最大 4.7/6.1/122.1 μs；P99 12.8–25.5 μs；P99.9 51.2–102.3 μs
+  元数据 · 查找不存在文件（预期 ENOENT）：2048 次，0 字节，162503.6 ops/s（调用累计，不是端到端；12602.8 μs）
+    延迟最小／平均／最大 5.0/6.2/273.6 μs；P99 12.8–25.5 μs；P99.9 51.2–102.3 μs
+
+[通过] 文件专项第 1 轮 · 元数据操作
+
+[进行中] 文件专项第 1/2 轮 · 混合负载与短时持续性能
+  混合窗口 01 · 读 64 B：384 次，24576 字节，逻辑 IOPS 150511.5，9.633 MB/s（调用累计，不是端到端；2551.3 μs）
+    延迟最小／平均／最大 4.9/6.6/44.5 μs；P99 25.6–44.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 01 · 读 1 KiB：384 次，393216 字节，逻辑 IOPS 128651.8，131.739 MB/s（调用累计，不是端到端；2984.8 μs）
+    延迟最小／平均／最大 6.0/7.8/41.3 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 01 · 写 64 B：128 次，8192 字节，逻辑 IOPS 1491.6，0.095 MB/s（调用累计，不是端到端；85813.1 μs）
+    延迟最小／平均／最大 448.1/670.4/1326.2 μs；P99 819.2–1326.2 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 01 · 写 1 KiB：128 次，131072 字节，逻辑 IOPS 1522.6，1.559 MB/s（调用累计，不是端到端；84065.7 μs）
+    延迟最小／平均／最大 434.2/656.8/1841.7 μs；P99 819.2–1638.3 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 02 · 读 64 B：384 次，24576 字节，逻辑 IOPS 157351.3，10.070 MB/s（调用累计，不是端到端；2440.4 μs）
+    延迟最小／平均／最大 5.2/6.4/20.6 μs；P99 12.8–20.6 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 02 · 读 1 KiB：384 次，393216 字节，逻辑 IOPS 127676.6，130.741 MB/s（调用累计，不是端到端；3007.6 μs）
+    延迟最小／平均／最大 6.3/7.8/39.9 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 02 · 写 64 B：128 次，8192 字节，逻辑 IOPS 1526.6，0.098 MB/s（调用累计，不是端到端；83848.0 μs）
+    延迟最小／平均／最大 468.3/655.1/1116.1 μs；P99 819.2–1116.1 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 02 · 写 1 KiB：128 次，131072 字节，逻辑 IOPS 1549.5，1.587 MB/s（调用累计，不是端到端；82605.5 μs）
+    延迟最小／平均／最大 446.8/645.4/946.5 μs；P99 819.2–946.5 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 03 · 读 64 B：384 次，24576 字节，逻辑 IOPS 159184.2，10.188 MB/s（调用累计，不是端到端；2412.3 μs）
+    延迟最小／平均／最大 4.8/6.3/67.4 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 03 · 读 1 KiB：384 次，393216 字节，逻辑 IOPS 135910.0，139.172 MB/s（调用累计，不是端到端；2825.4 μs）
+    延迟最小／平均／最大 5.9/7.4/27.6 μs；P99 6.4–12.7 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 03 · 写 64 B：128 次，8192 字节，逻辑 IOPS 1577.7，0.101 MB/s（调用累计，不是端到端；81130.6 μs）
+    延迟最小／平均／最大 433.9/633.8/1314.1 μs；P99 819.2–1314.1 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 03 · 写 1 KiB：128 次，131072 字节，逻辑 IOPS 1579.6，1.618 MB/s（调用累计，不是端到端；81031.7 μs）
+    延迟最小／平均／最大 454.9/633.1/1190.9 μs；P99 819.2–1190.9 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 04 · 读 64 B：384 次，24576 字节，逻辑 IOPS 160441.2，10.268 MB/s（调用累计，不是端到端；2393.4 μs）
+    延迟最小／平均／最大 4.8/6.2/55.2 μs；P99 6.4–12.7 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 04 · 读 1 KiB：384 次，393216 字节，逻辑 IOPS 129830.6，132.947 MB/s（调用累计，不是端到端；2957.7 μs）
+    延迟最小／平均／最大 6.1/7.7/30.6 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 04 · 写 64 B：128 次，8192 字节，逻辑 IOPS 1518.8，0.097 MB/s（调用累计，不是端到端；84278.0 μs）
+    延迟最小／平均／最大 444.6/658.4/1034.4 μs；P99 819.2–1034.4 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 04 · 写 1 KiB：128 次，131072 字节，逻辑 IOPS 1551.2，1.588 MB/s（调用累计，不是端到端；82518.1 μs）
+    延迟最小／平均／最大 431.2/644.7/1021.5 μs；P99 819.2–1021.5 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 05 · 读 64 B：384 次，24576 字节，逻辑 IOPS 165602.9，10.599 MB/s（调用累计，不是端到端；2318.8 μs）
+    延迟最小／平均／最大 4.7/6.0/26.7 μs；P99 6.4–12.7 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 05 · 读 1 KiB：384 次，393216 字节，逻辑 IOPS 132286.1，135.461 MB/s（调用累计，不是端到端；2902.8 μs）
+    延迟最小／平均／最大 5.9/7.6/52.5 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 05 · 写 64 B：128 次，8192 字节，逻辑 IOPS 1615.2，0.103 MB/s（调用累计，不是端到端；79247.8 μs）
+    延迟最小／平均／最大 416.9/619.1/1065.0 μs；P99 819.2–1065.0 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 05 · 写 1 KiB：128 次，131072 字节，逻辑 IOPS 1674.9，1.715 MB/s（调用累计，不是端到端；76424.7 μs）
+    延迟最小／平均／最大 418.1/597.1/983.7 μs；P99 819.2–983.7 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 06 · 读 64 B：384 次，24576 字节，逻辑 IOPS 163022.7，10.433 MB/s（调用累计，不是端到端；2355.5 μs）
+    延迟最小／平均／最大 4.6/6.1/114.1 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 06 · 读 1 KiB：384 次，393216 字节，逻辑 IOPS 137985.6，141.297 MB/s（调用累计，不是端到端；2782.9 μs）
+    延迟最小／平均／最大 5.7/7.2/38.2 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 06 · 写 64 B：128 次，8192 字节，逻辑 IOPS 1700.1，0.109 MB/s（调用累计，不是端到端；75287.6 μs）
+    延迟最小／平均／最大 394.6/588.2/977.0 μs；P99 819.2–977.0 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 06 · 写 1 KiB：128 次，131072 字节，逻辑 IOPS 1716.9，1.758 MB/s（调用累计，不是端到端；74554.6 μs）
+    延迟最小／平均／最大 406.3/582.5/1059.3 μs；P99 819.2–1059.3 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 07 · 读 64 B：384 次，24576 字节，逻辑 IOPS 170606.0，10.919 MB/s（调用累计，不是端到端；2250.8 μs）
+    延迟最小／平均／最大 4.8/5.9/21.8 μs；P99 12.8–21.8 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 07 · 读 1 KiB：384 次，393216 字节，逻辑 IOPS 137064.5，140.354 MB/s（调用累计，不是端到端；2801.6 μs）
+    延迟最小／平均／最大 6.1/7.3/50.3 μs；P99 6.4–12.7 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 07 · 写 64 B：128 次，8192 字节，逻辑 IOPS 1765.0，0.113 MB/s（调用累计，不是端到端；72523.2 μs）
+    延迟最小／平均／最大 412.7/566.6/925.1 μs；P99 819.2–925.1 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 07 · 写 1 KiB：128 次，131072 字节，逻辑 IOPS 1771.9，1.814 MB/s（调用累计，不是端到端；72240.0 μs）
+    延迟最小／平均／最大 415.1/564.4/1092.9 μs；P99 819.2–1092.9 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 08 · 读 64 B：384 次，24576 字节，逻辑 IOPS 167393.2，10.713 MB/s（调用累计，不是端到端；2294.0 μs）
+    延迟最小／平均／最大 4.5/6.0/32.6 μs；P99 6.4–12.7 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 08 · 读 1 KiB：384 次，393216 字节，逻辑 IOPS 134265.7，137.488 MB/s（调用累计，不是端到端；2860.0 μs）
+    延迟最小／平均／最大 5.9/7.4/41.6 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 08 · 写 64 B：128 次，8192 字节，逻辑 IOPS 1717.4，0.110 MB/s（调用累计，不是端到端；74530.0 μs）
+    延迟最小／平均／最大 412.7/582.3/1007.9 μs；P99 819.2–1007.9 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 08 · 写 1 KiB：128 次，131072 字节，逻辑 IOPS 1721.2，1.763 MB/s（调用累计，不是端到端；74365.4 μs）
+    延迟最小／平均／最大 397.2/581.0/932.1 μs；P99 819.2–932.1 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合八窗合并 · 读 64 B：3072 次，196608 字节，逻辑 IOPS 161543.9，10.339 MB/s（调用累计，不是端到端；19016.5 μs）
+    延迟最小／平均／最大 4.5/6.2/114.1 μs；P99 12.8–25.5 μs；P99.9 25.6–51.1 μs
+  混合八窗合并 · 读 1 KiB：3072 次，3145728 字节，逻辑 IOPS 132855.9，136.044 MB/s（调用累计，不是端到端；23122.8 μs）
+    延迟最小／平均／最大 5.7/7.5/52.5 μs；P99 12.8–25.5 μs；P99.9 25.6–51.1 μs
+  混合八窗合并 · 写 64 B：1024 次，65536 字节，逻辑 IOPS 1608.4，0.103 MB/s（调用累计，不是端到端；636658.3 μs）
+    延迟最小／平均／最大 394.6/621.7/1326.2 μs；P99 819.2–1326.2 μs；P99.9 819.2–1326.2 μs
+  混合八窗合并 · 写 1 KiB：1024 次，1048576 字节，逻辑 IOPS 1631.1，1.670 MB/s（调用累计，不是端到端；627805.7 μs）
+    延迟最小／平均／最大 397.2/613.1/1841.7 μs；P99 819.2–1638.3 μs；P99.9 819.2–1638.3 μs
+  混合窗口 01 端到端（读 75%／写 25%）：191800.2 μs，5338.9 逻辑 IOPS，2.904 MB/s
+  混合窗口 02 端到端（读 75%／写 25%）：187937.7 μs，5448.6 逻辑 IOPS，2.964 MB/s
+  混合窗口 03 端到端（读 75%／写 25%）：182628.6 μs，5607.0 逻辑 IOPS，3.050 MB/s
+  混合窗口 04 端到端（读 75%／写 25%）：187703.5 μs，5455.4 逻辑 IOPS，2.968 MB/s
+  混合窗口 05 端到端（读 75%／写 25%）：176669.9 μs，5796.1 逻辑 IOPS，3.153 MB/s
+  混合窗口 06 端到端（读 75%／写 25%）：170172.4 μs，6017.4 逻辑 IOPS，3.273 MB/s
+  混合窗口 07 端到端（读 75%／写 25%）：164956.3 μs，6207.7 逻辑 IOPS，3.377 MB/s
+  混合窗口 08 端到端（读 75%／写 25%）：169307.3 μs，6048.2 逻辑 IOPS，3.290 MB/s
+  混合八窗合并 端到端（读 75%／写 25%）：1431175.9 μs，5724.0 逻辑 IOPS，3.114 MB/s
+
+[通过] 文件专项第 1 轮 · 混合负载与短时持续性能
+
+[进行中] 文件专项第 2/2 轮 · 混合负载与短时持续性能
+  混合窗口 01 · 读 64 B：384 次，24576 字节，逻辑 IOPS 158664.6，10.155 MB/s（调用累计，不是端到端；2420.2 μs）
+    延迟最小／平均／最大 4.8/6.3/32.7 μs；P99 6.4–12.7 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 01 · 读 1 KiB：384 次，393216 字节，逻辑 IOPS 127342.1，130.398 MB/s（调用累计，不是端到端；3015.5 μs）
+    延迟最小／平均／最大 6.1/7.9/36.4 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 01 · 写 64 B：128 次，8192 字节，逻辑 IOPS 1555.0，0.100 MB/s（调用累计，不是端到端；82314.1 μs）
+    延迟最小／平均／最大 433.2/643.1/1154.0 μs；P99 819.2–1154.0 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 01 · 写 1 KiB：128 次，131072 字节，逻辑 IOPS 1566.6，1.604 MB/s（调用累计，不是端到端；81704.5 μs）
+    延迟最小／平均／最大 418.0/638.3/1028.8 μs；P99 819.2–1028.8 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 02 · 读 64 B：384 次，24576 字节，逻辑 IOPS 155901.1，9.978 MB/s（调用累计，不是端到端；2463.1 μs）
+    延迟最小／平均／最大 5.0/6.4/69.2 μs；P99 6.4–12.7 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 02 · 读 1 KiB：384 次，393216 字节，逻辑 IOPS 121032.6，123.937 MB/s（调用累计，不是端到端；3172.7 μs）
+    延迟最小／平均／最大 6.3/8.3/79.0 μs；P99 25.6–51.1 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 02 · 写 64 B：128 次，8192 字节，逻辑 IOPS 1555.0，0.100 MB/s（调用累计，不是端到端；82316.0 μs）
+    延迟最小／平均／最大 472.7/643.1/1262.1 μs；P99 819.2–1262.1 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 02 · 写 1 KiB：128 次，131072 字节，逻辑 IOPS 1490.4，1.526 MB/s（调用累计，不是端到端；85880.6 μs）
+    延迟最小／平均／最大 453.3/670.9/1194.3 μs；P99 819.2–1194.3 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 03 · 读 64 B：384 次，24576 字节，逻辑 IOPS 160387.6，10.265 MB/s（调用累计，不是端到端；2394.2 μs）
+    延迟最小／平均／最大 4.7/6.2/36.4 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 03 · 读 1 KiB：384 次，393216 字节，逻辑 IOPS 130727.9，133.865 MB/s（调用累计，不是端到端；2937.4 μs）
+    延迟最小／平均／最大 5.9/7.6/34.4 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 03 · 写 64 B：128 次，8192 字节，逻辑 IOPS 1627.0，0.104 MB/s（调用累计，不是端到端；78671.9 μs）
+    延迟最小／平均／最大 440.7/614.6/1077.3 μs；P99 819.2–1077.3 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 03 · 写 1 KiB：128 次，131072 字节，逻辑 IOPS 1562.5，1.600 MB/s（调用累计，不是端到端；81918.5 μs）
+    延迟最小／平均／最大 438.3/640.0/1407.9 μs；P99 819.2–1407.9 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 04 · 读 64 B：384 次，24576 字节，逻辑 IOPS 145009.6，9.281 MB/s（调用累计，不是端到端；2648.1 μs）
+    延迟最小／平均／最大 4.4/6.9/57.6 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 04 · 读 1 KiB：384 次，393216 字节，逻辑 IOPS 118606.4，121.453 MB/s（调用累计，不是端到端；3237.6 μs）
+    延迟最小／平均／最大 5.5/8.4/44.6 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 04 · 写 64 B：128 次，8192 字节，逻辑 IOPS 1337.4，0.086 MB/s（调用累计，不是端到端；95706.8 μs）
+    延迟最小／平均／最大 438.0/747.7/1488.5 μs；P99 819.2–1488.5 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 04 · 写 1 KiB：128 次，131072 字节，逻辑 IOPS 1307.6，1.339 MB/s（调用累计，不是端到端；97886.3 μs）
+    延迟最小／平均／最大 449.0/764.7/3574.0 μs；P99 1638.4–3276.7 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 05 · 读 64 B：384 次，24576 字节，逻辑 IOPS 156517.5，10.017 MB/s（调用累计，不是端到端；2453.4 μs）
+    延迟最小／平均／最大 4.7/6.4/52.5 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 05 · 读 1 KiB：384 次，393216 字节，逻辑 IOPS 132181.3，135.354 MB/s（调用累计，不是端到端；2905.1 μs）
+    延迟最小／平均／最大 5.9/7.6/17.4 μs；P99 6.4–12.7 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 05 · 写 64 B：128 次，8192 字节，逻辑 IOPS 1560.4，0.100 MB/s（调用累计，不是端到端；82030.6 μs）
+    延迟最小／平均／最大 422.6/640.9/1005.9 μs；P99 819.2–1005.9 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 05 · 写 1 KiB：128 次，131072 字节，逻辑 IOPS 1546.4，1.584 MB/s（调用累计，不是端到端；82772.5 μs）
+    延迟最小／平均／最大 466.6/646.7/1388.8 μs；P99 819.2–1388.8 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 06 · 读 64 B：384 次，24576 字节，逻辑 IOPS 167649.0，10.730 MB/s（调用累计，不是端到端；2290.5 μs）
+    延迟最小／平均／最大 5.0/6.0/11.2 μs；P99 6.4–11.2 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 06 · 读 1 KiB：384 次，393216 字节，逻辑 IOPS 132464.0，135.643 MB/s（调用累计，不是端到端；2898.9 μs）
+    延迟最小／平均／最大 6.3/7.5/33.2 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 06 · 写 64 B：128 次，8192 字节，逻辑 IOPS 1605.9，0.103 MB/s（调用累计，不是端到端；79707.3 μs）
+    延迟最小／平均／最大 438.8/622.7/1199.7 μs；P99 819.2–1199.7 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 06 · 写 1 KiB：128 次，131072 字节，逻辑 IOPS 1631.7，1.671 MB/s（调用累计，不是端到端；78447.1 μs）
+    延迟最小／平均／最大 442.1/612.9/955.3 μs；P99 819.2–955.3 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 07 · 读 64 B：384 次，24576 字节，逻辑 IOPS 163571.3，10.469 MB/s（调用累计，不是端到端；2347.6 μs）
+    延迟最小／平均／最大 4.9/6.1/26.2 μs；P99 6.4–12.7 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 07 · 读 1 KiB：384 次，393216 字节，逻辑 IOPS 130156.3，133.280 MB/s（调用累计，不是端到端；2950.3 μs）
+    延迟最小／平均／最大 6.3/7.7/47.1 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 07 · 写 64 B：128 次，8192 字节，逻辑 IOPS 1538.0，0.098 MB/s（调用累计，不是端到端；83224.3 μs）
+    延迟最小／平均／最大 430.9/650.2/1113.4 μs；P99 819.2–1113.4 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 07 · 写 1 KiB：128 次，131072 字节，逻辑 IOPS 1573.6，1.611 MB/s（调用累计，不是端到端；81343.2 μs）
+    延迟最小／平均／最大 430.2/635.5/1066.5 μs；P99 819.2–1066.5 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 08 · 读 64 B：384 次，24576 字节，逻辑 IOPS 160918.6，10.299 MB/s（调用累计，不是端到端；2386.3 μs）
+    延迟最小／平均／最大 4.9/6.2/37.8 μs；P99 6.4–12.7 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 08 · 读 1 KiB：384 次，393216 字节，逻辑 IOPS 129367.0，132.472 MB/s（调用累计，不是端到端；2968.3 μs）
+    延迟最小／平均／最大 6.2/7.7/44.2 μs；P99 12.8–25.5 μs；P99.9 样本不足（384<1000，最近秩落在最大值）
+  混合窗口 08 · 写 64 B：128 次，8192 字节，逻辑 IOPS 1524.8，0.098 MB/s（调用累计，不是端到端；83944.6 μs）
+    延迟最小／平均／最大 454.5/655.8/1350.5 μs；P99 819.2–1350.5 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合窗口 08 · 写 1 KiB：128 次，131072 字节，逻辑 IOPS 1529.6，1.566 MB/s（调用累计，不是端到端；83682.2 μs）
+    延迟最小／平均／最大 460.3/653.8/1053.2 μs；P99 819.2–1053.2 μs；P99.9 样本不足（128<1000，最近秩落在最大值）
+  混合八窗合并 · 读 64 B：3072 次，196608 字节，逻辑 IOPS 158322.8，10.133 MB/s（调用累计，不是端到端；19403.4 μs）
+    延迟最小／平均／最大 4.4/6.3/69.2 μs；P99 6.4–12.7 μs；P99.9 25.6–51.1 μs
+  混合八窗合并 · 读 1 KiB：3072 次，3145728 字节，逻辑 IOPS 127544.0，130.605 MB/s（调用累计，不是端到端；24085.8 μs）
+    延迟最小／平均／最大 5.5/7.8/79.0 μs；P99 12.8–25.5 μs；P99.9 25.6–51.1 μs
+  混合八窗合并 · 写 64 B：1024 次，65536 字节，逻辑 IOPS 1533.1，0.098 MB/s（调用累计，不是端到端；667915.6 μs）
+    延迟最小／平均／最大 422.6/652.3/1488.5 μs；P99 819.2–1488.5 μs；P99.9 819.2–1488.5 μs
+  混合八窗合并 · 写 1 KiB：1024 次，1048576 字节，逻辑 IOPS 1520.1，1.557 MB/s（调用累计，不是端到端；673634.9 μs）
+    延迟最小／平均／最大 418.0/657.8/3574.0 μs；P99 819.2–1638.3 μs；P99.9 1638.4–3276.7 μs
+  混合窗口 01 端到端（读 75%／写 25%）：185635.5 μs，5516.2 逻辑 IOPS，3.001 MB/s
+  混合窗口 02 端到端（读 75%／写 25%）：190027.1 μs，5388.7 逻辑 IOPS，2.931 MB/s
+  混合窗口 03 端到端（读 75%／写 25%）：181747.4 μs，5634.2 逻辑 IOPS，3.065 MB/s
+  混合窗口 04 端到端（读 75%／写 25%）：217012.0 μs，4718.6 逻辑 IOPS，2.567 MB/s
+  混合窗口 05 端到端（读 75%／写 25%）：185887.6 μs，5508.7 逻辑 IOPS，2.997 MB/s
+  混合窗口 06 端到端（读 75%／写 25%）：179186.8 μs，5714.7 逻辑 IOPS，3.109 MB/s
+  混合窗口 07 端到端（读 75%／写 25%）：185642.4 μs，5516.0 逻辑 IOPS，3.001 MB/s
+  混合窗口 08 端到端（读 75%／写 25%）：189068.7 μs，5416.0 逻辑 IOPS，2.946 MB/s
+  混合八窗合并 端到端（读 75%／写 25%）：1514207.5 μs，5410.1 逻辑 IOPS，2.943 MB/s
+
+[通过] 文件专项第 2 轮 · 混合负载与短时持续性能
+
+[进行中] 文件专项第 2/2 轮 · 元数据操作
+  元数据 · 创建：15 次，0 字节，1091.8 ops/s（调用累计，不是端到端；13738.9 μs）
+    延迟最小／平均／最大 556.9/915.9/1252.4 μs；P99 样本不足（15<100，最近秩落在最大值）；P99.9 样本不足（15<1000，最近秩落在最大值）
+  元数据 · 打开已有文件：2048 次，0 字节，160216.5 ops/s（调用累计，不是端到端；12782.7 μs）
+    延迟最小／平均／最大 4.7/6.2/200.0 μs；P99 12.8–25.5 μs；P99.9 102.4–200.0 μs
+  元数据 · 查找不存在文件（预期 ENOENT）：2048 次，0 字节，156250.0 ops/s（调用累计，不是端到端；13107.2 μs）
+    延迟最小／平均／最大 5.1/6.4/261.9 μs；P99 12.8–25.5 μs；P99.9 102.4–204.7 μs
+
+[通过] 文件专项第 2 轮 · 元数据操作
+
+[进行中] 文件专项第 2/2 轮 · 顺序带宽与小块 I/O
+  按文件编号整文件访问 · 写：1024 次，1048576 字节，逻辑 IOPS 1602.5，1.641 MB/s（调用累计，不是端到端；639010.5 μs）
+    延迟最小／平均／最大 412.8/624.0/1747.7 μs；P99 819.2–1638.3 μs；P99.9 819.2–1638.3 μs
+  按文件编号整文件访问 · 读：1024 次，1048576 字节，逻辑 IOPS 124692.5，127.685 MB/s（调用累计，不是端到端；8212.2 μs）
+    延迟最小／平均／最大 6.6/8.0/203.1 μs；P99 25.6–51.1 μs；P99.9 102.4–203.1 μs
+  小块／伪随机文件顺序 · 读：1024 次，65536 字节，逻辑 IOPS 161922.8，10.363 MB/s（调用累计，不是端到端；6324.0 μs）
+    延迟最小／平均／最大 5.0/6.2/130.0 μs；P99 12.8–25.5 μs；P99.9 51.2–102.3 μs
+  小块／伪随机文件顺序 · 写：1024 次，65536 字节，逻辑 IOPS 1578.3，0.101 MB/s（调用累计，不是端到端；648802.8 μs）
+    延迟最小／平均／最大 434.4/633.6/1420.0 μs；P99 819.2–1420.0 μs；P99.9 819.2–1420.0 μs
+
+[通过] 文件专项第 2 轮 · 顺序带宽与小块 I/O
+
+跨轮速率中位数（延迟尾部不跨轮平均）
+  按文件编号整文件访问 · 写：1625.4 次／秒，1.664 MB/s
+  按文件编号整文件访问 · 读：121371.9 次／秒，124.285 MB/s
+  小块／伪随机文件顺序 · 读：161193.3 次／秒，10.316 MB/s
+  小块／伪随机文件顺序 · 写：1612.2 次／秒，0.103 MB/s
+  元数据 · 创建：1030.0 次／秒
+  元数据 · 打开已有文件：161654.5 次／秒
+  元数据 · 查找不存在文件（预期 ENOENT）：159376.8 次／秒
+  混合窗口 01 · 合计：5427.5 次／秒，2.953 MB/s
+  混合窗口 02 · 合计：5418.7 次／秒，2.948 MB/s
+  混合窗口 03 · 合计：5620.6 次／秒，3.058 MB/s
+  混合窗口 04 · 合计：5087.0 次／秒，2.767 MB/s
+  混合窗口 05 · 合计：5652.4 次／秒，3.075 MB/s
+  混合窗口 06 · 合计：5866.1 次／秒，3.191 MB/s
+  混合窗口 07 · 合计：5861.8 次／秒，3.189 MB/s
+  混合窗口 08 · 合计：5732.1 次／秒，3.118 MB/s
+  混合八窗合并 · 合计：5567.0 次／秒，3.028 MB/s
+未测：删除、stat、目录遍历吞吐、随机文件内偏移、物理盘读和长时压力退化。
+单核本地并发：不同进程使用各自文件；同一 0.5 秒窗口，按已完成的 7 读 1 写批次计数。
+本地并发逐轮数据：/home/mzf/competition/clock-ab.rVE3p2/try1/build/fs-clients-20261205T064350276650Z.csv
+[进行中] 并发第 1/2 轮 · 1 个本机进程
+  PID 2：读 4739，写 677，10832.0 操作/秒；晚于窗口起点 8254.2 μs
+[通过] 1 个进程：合计 10832.0 操作/秒，0.661 MiB/s
+[进行中] 并发第 1/2 轮 · 2 个本机进程
+  PID 2：读 2324，写 332，5312.0 操作/秒；晚于窗口起点 19558.4 μs
+  PID 3：读 2401，写 343，5488.0 操作/秒；晚于窗口起点 9509.1 μs
+[通过] 2 个进程：合计 10800.0 操作/秒，0.659 MiB/s
+[进行中] 并发第 1/2 轮 · 4 个本机进程
+  PID 2：读 1134，写 162，2592.0 操作/秒；晚于窗口起点 37530.4 μs
+  PID 3：读 1267，写 181，2896.0 操作/秒；晚于窗口起点 6976.5 μs
+  PID 4：读 1162，写 166，2656.0 操作/秒；晚于窗口起点 17071.6 μs
+  PID 5：读 1092，写 156，2496.0 操作/秒；晚于窗口起点 27491.1 μs
+[通过] 4 个进程：合计 10640.0 操作/秒，0.649 MiB/s
+  2 对 1 个进程：吞吐 0.997×，相对线性参考 49.9%
+  4 对 1 个进程：吞吐 0.982×，相对线性参考 24.6%
+[进行中] 并发第 2/2 轮 · 4 个本机进程
+  PID 2：读 1127，写 161，2576.0 操作/秒；晚于窗口起点 36668.5 μs
+  PID 3：读 1190，写 170，2720.0 操作/秒；晚于窗口起点 6107.8 μs
+  PID 4：读 1099，写 157，2512.0 操作/秒；晚于窗口起点 16421.5 μs
+  PID 5：读 1120，写 160，2560.0 操作/秒；晚于窗口起点 26698.1 μs
+[通过] 4 个进程：合计 10368.0 操作/秒，0.633 MiB/s
+[进行中] 并发第 2/2 轮 · 2 个本机进程
+  PID 2：读 2086，写 298，4768.0 操作/秒；晚于窗口起点 15763.9 μs
+  PID 3：读 2142，写 306，4896.0 操作/秒；晚于窗口起点 5446.9 μs
+[通过] 2 个进程：合计 9664.0 操作/秒，0.590 MiB/s
+[进行中] 并发第 2/2 轮 · 1 个本机进程
+  PID 2：读 4459，写 637，10192.0 操作/秒；晚于窗口起点 5766.8 μs
+[通过] 1 个进程：合计 10192.0 操作/秒，0.622 MiB/s
+  2 对 1 个进程：吞吐 0.948×，相对线性参考 47.4%
+  4 对 1 个进程：吞吐 1.017×，相对线性参考 25.4%
+本地进程并发跨轮吞吐中位数：
+  1 个进程：10512.0 操作/秒
+  2 个进程：10232.0 操作/秒
+  4 个进程：10504.0 操作/秒
+含本地打开／读写／关闭和调度等待；不是多核、多节点或块设备 IOPS。
+
+[6/6] 磁盘块设备性能
+磁盘专项：QEMU VirtIO、同步单请求（QD=1）、独占新建临时镜像；不测试宿主机磁盘设备。
+MB/s 为十进制。请求速率只除请求累计耗时；完整阶段还含缓冲区准备和内容校验。
+磁盘专项逐轮数据：/home/mzf/competition/clock-ab.rVE3p2/try1/build/disk-bench-20261205T064357894071Z.csv
+
+[进行中] 磁盘专项第 1/2 轮 · 64 KiB 顺序读写
+  64 KiB 顺序读写 · 2048 请求、134217728 字节，2569.2 IOPS，168.378 MB/s（完整阶段；797121.1 μs）
+    读 · 1024 请求、67108864 字节，5239.9 IOPS，343.400 MB/s（请求计时累计；195424.9 μs）
+      延迟最小／平均／最大 143.2/190.8/555.3 μs；P99 204.8–409.5 μs；P99.9 409.6–555.3 μs
+    写 · 1024 请求、67108864 字节，1797.1 IOPS，117.776 MB/s（请求计时累计；569802.9 μs）
+      延迟最小／平均／最大 279.8/556.4/1231.6 μs；P99 819.2–1231.6 μs；P99.9 819.2–1231.6 μs
+  已校验回读 67108864 字节（含窗外校验），校验摘要 0x38b174b034222325
+[通过] 磁盘专项第 1 轮 · 64 KiB 顺序读写
+
+[进行中] 磁盘专项第 1/2 轮 · 4 KiB 随机读写
+  4 KiB 随机读写 · 2048 请求、8388608 字节，3340.1 IOPS，13.681 MB/s（完整阶段；613152.5 μs）
+    读 · 1024 请求、4194304 字节，14024.7 IOPS，57.445 MB/s（请求计时累计；73014.2 μs）
+      延迟最小／平均／最大 40.1/71.3/396.2 μs；P99 102.4–204.7 μs；P99.9 204.8–396.2 μs
+    写 · 1024 请求、4194304 字节，1911.1 IOPS，7.828 MB/s（请求计时累计；535827.5 μs）
+      延迟最小／平均／最大 365.6/523.3/1511.1 μs；P99 819.2–1511.1 μs；P99.9 819.2–1511.1 μs
+  已校验回读 4194304 字节（含窗外校验），校验摘要 0x5fb9c0fc76722325
+[通过] 磁盘专项第 1 轮 · 4 KiB 随机读写
+
+[进行中] 磁盘专项第 1/2 轮 · 8 KiB 随机读写
+  8 KiB 随机读写 · 2048 请求、16777216 字节，3051.0 IOPS，24.994 MB/s（完整阶段；671261.2 μs）
+    读 · 1024 请求、8388608 字节，12589.7 IOPS，103.134 MB/s（请求计时累计；81336.6 μs）
+      延迟最小／平均／最大 59.0/79.4/297.5 μs；P99 102.4–204.7 μs；P99.9 204.8–297.5 μs
+    写 · 1024 请求、8388608 字节，1754.1 IOPS，14.370 MB/s（请求计时累计；583768.1 μs）
+      延迟最小／平均／最大 399.7/570.1/1750.1 μs；P99 819.2–1638.3 μs；P99.9 819.2–1638.3 μs
+  已校验回读 8388608 字节（含窗外校验），校验摘要 0xfb54676ea5622325
+[通过] 磁盘专项第 1 轮 · 8 KiB 随机读写
+
+[进行中] 磁盘专项第 1/2 轮 · 4 KiB 混合与持续负载
+  混合窗口 01 · 1024 请求、4194304 字节，8380.4 IOPS，34.326 MB/s（完整阶段；122190.1 μs）
+    读 · 768 请求、3145728 字节，13846.0 IOPS，56.713 MB/s（请求计时累计；55467.4 μs）
+      延迟最小／平均／最大 49.4/72.2/299.8 μs；P99 102.4–204.7 μs；P99.9 样本不足（768<1000，最近秩为最大值）
+    写 · 256 请求、1048576 字节，3966.2 IOPS，16.245 MB/s（请求计时累计；64545.7 μs）
+      延迟最小／平均／最大 180.4/252.1/424.9 μs；P99 204.8–409.5 μs；P99.9 样本不足（256<1000，最近秩为最大值）
+  混合窗口 02 · 1024 请求、4194304 字节，8287.5 IOPS，33.946 MB/s（完整阶段；123559.0 μs）
+    读 · 768 请求、3145728 字节，13577.0 IOPS，55.611 MB/s（请求计时累计；56566.4 μs）
+      延迟最小／平均／最大 48.3/73.7/306.0 μs；P99 102.4–204.7 μs；P99.9 样本不足（768<1000，最近秩为最大值）
+    写 · 256 请求、1048576 字节，3941.7 IOPS，16.145 MB/s（请求计时累计；64946.7 μs）
+      延迟最小／平均／最大 186.3/253.7/567.9 μs；P99 409.6–567.9 μs；P99.9 样本不足（256<1000，最近秩为最大值）
+  混合窗口 03 · 1024 请求、4194304 字节，8427.1 IOPS，34.517 MB/s（完整阶段；121513.1 μs）
+    读 · 768 请求、3145728 字节，13970.4 IOPS，57.223 MB/s（请求计时累计；54973.3 μs）
+      延迟最小／平均／最大 46.5/71.6/344.9 μs；P99 102.4–204.7 μs；P99.9 样本不足（768<1000，最近秩为最大值）
+    写 · 256 请求、1048576 字节，3968.1 IOPS，16.253 MB/s（请求计时累计；64514.9 μs）
+      延迟最小／平均／最大 181.0/252.0/491.5 μs；P99 409.6–491.5 μs；P99.9 样本不足（256<1000，最近秩为最大值）
+  混合窗口 04 · 1024 请求、4194304 字节，8345.4 IOPS，34.183 MB/s（完整阶段；122702.8 μs）
+    读 · 768 请求、3145728 字节，13850.8 IOPS，56.733 MB/s（请求计时累计；55448.1 μs）
+      延迟最小／平均／最大 49.8/72.2/317.6 μs；P99 102.4–204.7 μs；P99.9 样本不足（768<1000，最近秩为最大值）
+    写 · 256 请求、1048576 字节，3918.6 IOPS，16.051 MB/s（请求计时累计；65329.7 μs）
+      延迟最小／平均／最大 183.5/255.2/620.2 μs；P99 409.6–620.2 μs；P99.9 样本不足（256<1000，最近秩为最大值）
+  混合窗口 05 · 1024 请求、4194304 字节，8162.3 IOPS，33.433 MB/s（完整阶段；125455.0 μs）
+    读 · 768 请求、3145728 字节，13555.2 IOPS，55.522 MB/s（请求计时累计；56657.1 μs）
+      延迟最小／平均／最大 46.5/73.8/262.1 μs；P99 102.4–204.7 μs；P99.9 样本不足（768<1000，最近秩为最大值）
+    写 · 256 请求、1048576 字节，3824.3 IOPS，15.665 MB/s（请求计时累计；66939.5 μs）
+      延迟最小／平均／最大 177.0/261.5/1195.6 μs；P99 409.6–819.1 μs；P99.9 样本不足（256<1000，最近秩为最大值）
+  混合窗口 06 · 1024 请求、4194304 字节，8542.4 IOPS，34.990 MB/s（完整阶段；119872.5 μs）
+    读 · 768 请求、3145728 字节，13826.9 IOPS，56.635 MB/s（请求计时累计；55543.9 μs）
+      延迟最小／平均／最大 49.3/72.3/299.3 μs；P99 102.4–204.7 μs；P99.9 样本不足（768<1000，最近秩为最大值）
+    写 · 256 请求、1048576 字节，4097.8 IOPS，16.784 MB/s（请求计时累计；62473.1 μs）
+      延迟最小／平均／最大 180.6/244.0/483.8 μs；P99 409.6–483.8 μs；P99.9 样本不足（256<1000，最近秩为最大值）
+  混合窗口 07 · 1024 请求、4194304 字节，8539.7 IOPS，34.978 MB/s（完整阶段；119911.0 μs）
+    读 · 768 请求、3145728 字节，14159.2 IOPS，57.996 MB/s（请求计时累计；54240.3 μs）
+      延迟最小／平均／最大 45.1/70.6/271.1 μs；P99 102.4–204.7 μs；P99.9 样本不足（768<1000，最近秩为最大值）
+    写 · 256 请求、1048576 字节，4011.0 IOPS，16.429 MB/s（请求计时累计；63824.7 μs）
+      延迟最小／平均／最大 173.0/249.3/551.8 μs；P99 409.6–551.8 μs；P99.9 样本不足（256<1000，最近秩为最大值）
+  混合窗口 08 · 1024 请求、4194304 字节，8435.6 IOPS，34.552 MB/s（完整阶段；121389.6 μs）
+    读 · 768 请求、3145728 字节，13693.0 IOPS，56.087 MB/s（请求计时累计；56087.0 μs）
+      延迟最小／平均／最大 52.1/73.0/372.4 μs；P99 102.4–204.7 μs；P99.9 样本不足（768<1000，最近秩为最大值）
+    写 · 256 请求、1048576 字节，4034.9 IOPS，16.527 MB/s（请求计时累计；63446.9 μs）
+      延迟最小／平均／最大 166.0/247.8/517.3 μs；P99 409.6–517.3 μs；P99.9 样本不足（256<1000，最近秩为最大值）
+  混合八窗汇总 · 8192 请求、33554432 字节，8388.3 IOPS，34.359 MB/s（完整阶段；976593.1 μs）
+    读 · 6144 请求、25165824 字节，13807.3 IOPS，56.555 MB/s（请求计时累计；444983.5 μs）
+      延迟最小／平均／最大 45.1/72.4/372.4 μs；P99 102.4–204.7 μs；P99.9 204.8–372.4 μs
+    写 · 2048 请求、8388608 字节，3968.8 IOPS，16.256 MB/s（请求计时累计；516021.2 μs）
+      延迟最小／平均／最大 166.0/252.0/1195.6 μs；P99 409.6–819.1 μs；P99.9 409.6–819.1 μs
+  已校验回读 32690176 字节（含窗外校验），校验摘要 0xf198bcebde5db925
+[通过] 磁盘专项第 1 轮 · 4 KiB 混合与持续负载
+
+[进行中] 磁盘专项第 2/2 轮 · 4 KiB 混合与持续负载
+  混合窗口 01 · 1024 请求、4194304 字节，8244.9 IOPS，33.771 MB/s（完整阶段；124198.3 μs）
+    读 · 768 请求、3145728 字节，13132.8 IOPS，53.792 MB/s（请求计时累计；58479.5 μs）
+      延迟最小／平均／最大 43.2/76.1/488.2 μs；P99 102.4–204.7 μs；P99.9 样本不足（768<1000，最近秩为最大值）
+    写 · 256 请求、1048576 字节，4030.2 IOPS，16.508 MB/s（请求计时累计；63521.1 μs）
+      延迟最小／平均／最大 179.1/248.1/623.7 μs；P99 409.6–623.7 μs；P99.9 样本不足（256<1000，最近秩为最大值）
+  混合窗口 02 · 1024 请求、4194304 字节，8294.4 IOPS，33.974 MB/s（完整阶段；123456.8 μs）
+    读 · 768 请求、3145728 字节，13373.8 IOPS，54.779 MB/s（请求计时累计；57425.9 μs）
+      延迟最小／平均／最大 49.3/74.8/313.1 μs；P99 102.4–204.7 μs；P99.9 样本不足（768<1000，最近秩为最大值）
+    写 · 256 请求、1048576 字节，3995.9 IOPS，16.367 MB/s（请求计时累计；64066.2 μs）
+      延迟最小／平均／最大 175.8/250.3/480.5 μs；P99 204.8–409.5 μs；P99.9 样本不足（256<1000，最近秩为最大值）
+  混合窗口 03 · 1024 请求、4194304 字节，7583.5 IOPS，31.062 MB/s（完整阶段；135029.4 μs）
+    读 · 768 请求、3145728 字节，12616.1 IOPS，51.676 MB/s（请求计时累计；60874.6 μs）
+      延迟最小／平均／最大 54.9/79.3/247.3 μs；P99 102.4–204.7 μs；P99.9 样本不足（768<1000，最近秩为最大值）
+    写 · 256 请求、1048576 字节，3549.3 IOPS，14.538 MB/s（请求计时累计；72126.9 μs）
+      延迟最小／平均／最大 209.2/281.7/657.9 μs；P99 409.6–657.9 μs；P99.9 样本不足（256<1000，最近秩为最大值）
+  混合窗口 04 · 1024 请求、4194304 字节，8030.6 IOPS，32.893 MB/s（完整阶段；127512.0 μs）
+    读 · 768 请求、3145728 字节，13259.3 IOPS，54.310 MB/s（请求计时累计；57921.7 μs）
+      延迟最小／平均／最大 53.4/75.4/262.9 μs；P99 102.4–204.7 μs；P99.9 样本不足（768<1000，最近秩为最大值）
+    写 · 256 请求、1048576 字节，3789.5 IOPS，15.522 MB/s（请求计时累计；67554.3 μs）
+      延迟最小／平均／最大 172.2/263.9/557.6 μs；P99 409.6–557.6 μs；P99.9 样本不足（256<1000，最近秩为最大值）
+  混合窗口 05 · 1024 请求、4194304 字节，8517.5 IOPS，34.888 MB/s（完整阶段；120222.9 μs）
+    读 · 768 请求、3145728 字节，14213.0 IOPS，58.216 MB/s（请求计时累计；54035.1 μs）
+      延迟最小／平均／最大 51.0/70.4/304.3 μs；P99 102.4–204.7 μs；P99.9 样本不足（768<1000，最近秩为最大值）
+    写 · 256 请求、1048576 字节，3971.5 IOPS，16.267 MB/s（请求计时累计；64458.7 μs）
+      延迟最小／平均／最大 179.4/251.8/1024.0 μs；P99 409.6–819.1 μs；P99.9 样本不足（256<1000，最近秩为最大值）
+  混合窗口 06 · 1024 请求、4194304 字节，8385.5 IOPS，34.347 MB/s（完整阶段；122115.2 μs）
+    读 · 768 请求、3145728 字节，13940.6 IOPS，57.101 MB/s（请求计时累计；55090.8 μs）
+      延迟最小／平均／最大 47.6/71.7/316.1 μs；P99 102.4–204.7 μs；P99.9 样本不足（768<1000，最近秩为最大值）
+    写 · 256 请求、1048576 字节，3928.0 IOPS，16.089 MB/s（请求计时累计；65172.8 μs）
+      延迟最小／平均／最大 179.3/254.6/554.4 μs；P99 409.6–554.4 μs；P99.9 样本不足（256<1000，最近秩为最大值）
+  混合窗口 07 · 1024 请求、4194304 字节，7994.9 IOPS，32.747 MB/s（完整阶段；128081.1 μs）
+    读 · 768 请求、3145728 字节，13238.4 IOPS，54.225 MB/s（请求计时累计；58013.0 μs）
+      延迟最小／平均／最大 52.0/75.5/255.8 μs；P99 102.4–204.7 μs；P99.9 样本不足（768<1000，最近秩为最大值）
+    写 · 256 请求、1048576 字节，3761.4 IOPS，15.407 MB/s（请求计时累计；68060.5 μs）
+      延迟最小／平均／最大 184.8/265.9/552.3 μs；P99 409.6–552.3 μs；P99.9 样本不足（256<1000，最近秩为最大值）
+  混合窗口 08 · 1024 请求、4194304 字节，8648.3 IOPS，35.423 MB/s（完整阶段；118404.6 μs）
+    读 · 768 请求、3145728 字节，14300.3 IOPS，58.574 MB/s（请求计时累计；53705.0 μs）
+      延迟最小／平均／最大 54.4/69.9/210.4 μs；P99 102.4–204.7 μs；P99.9 样本不足（768<1000，最近秩为最大值）
+    写 · 256 请求、1048576 字节，4074.6 IOPS，16.689 MB/s（请求计时累计；62828.9 μs）
+      延迟最小／平均／最大 172.8/245.4/474.1 μs；P99 409.6–474.1 μs；P99.9 样本不足（256<1000，最近秩为最大值）
+  混合八窗汇总 · 8192 请求、33554432 字节，8200.0 IOPS，33.587 MB/s（完整阶段；999020.3 μs）
+    读 · 6144 请求、25165824 字节，13487.1 IOPS，55.243 MB/s（请求计时累计；455545.6 μs）
+      延迟最小／平均／最大 43.2/74.1/488.2 μs；P99 102.4–204.7 μs；P99.9 204.8–409.5 μs
+    写 · 2048 请求、8388608 字节，3880.3 IOPS，15.894 MB/s（请求计时累计；527789.4 μs）
+      延迟最小／平均／最大 172.2/257.7/1024.0 μs；P99 409.6–819.1 μs；P99.9 409.6–819.1 μs
+  已校验回读 32690176 字节（含窗外校验），校验摘要 0xf198bcebde5db925
+[通过] 磁盘专项第 2 轮 · 4 KiB 混合与持续负载
+
+[进行中] 磁盘专项第 2/2 轮 · 8 KiB 随机读写
+  8 KiB 随机读写 · 2048 请求、16777216 字节，2931.1 IOPS，24.011 MB/s（完整阶段；698723.0 μs）
+    读 · 1024 请求、8388608 字节，12345.2 IOPS，101.132 MB/s（请求计时累计；82947.1 μs）
+      延迟最小／平均／最大 54.2/81.0/376.8 μs；P99 102.4–204.7 μs；P99.9 204.8–376.8 μs
+    写 · 1024 请求、8388608 字节，1679.5 IOPS，13.759 MB/s（请求计时累计；609701.9 μs）
+      延迟最小／平均／最大 414.1/595.4/1200.1 μs；P99 819.2–1200.1 μs；P99.9 819.2–1200.1 μs
+  已校验回读 8388608 字节（含窗外校验），校验摘要 0xfb54676ea5622325
+[通过] 磁盘专项第 2 轮 · 8 KiB 随机读写
+
+[进行中] 磁盘专项第 2/2 轮 · 4 KiB 随机读写
+  4 KiB 随机读写 · 2048 请求、8388608 字节，3360.4 IOPS，13.764 MB/s（完整阶段；609452.3 μs）
+    读 · 1024 请求、4194304 字节，13420.1 IOPS，54.969 MB/s（请求计时累计；76303.6 μs）
+      延迟最小／平均／最大 48.5/74.5/411.0 μs；P99 102.4–204.7 μs；P99.9 204.8–409.5 μs
+    写 · 1024 请求、4194304 字节，1936.4 IOPS，7.931 MB/s（请求计时累计；528824.8 μs）
+      延迟最小／平均／最大 338.3/516.4/1356.9 μs；P99 819.2–1356.9 μs；P99.9 819.2–1356.9 μs
+  已校验回读 4194304 字节（含窗外校验），校验摘要 0x5fb9c0fc76722325
+[通过] 磁盘专项第 2 轮 · 4 KiB 随机读写
+
+[进行中] 磁盘专项第 2/2 轮 · 64 KiB 顺序读写
+  64 KiB 顺序读写 · 2048 请求、134217728 字节，2617.5 IOPS，171.540 MB/s（完整阶段；782427.4 μs）
+    读 · 1024 请求、67108864 字节，5277.4 IOPS，345.859 MB/s（请求计时累计；194035.2 μs）
+      延迟最小／平均／最大 141.0/189.5/543.4 μs；P99 204.8–409.5 μs；P99.9 409.6–543.4 μs
+    写 · 1024 请求、67108864 字节，1838.5 IOPS，120.486 MB/s（请求计时累计；556984.5 μs）
+      延迟最小／平均／最大 261.3/543.9/1745.9 μs；P99 819.2–1638.3 μs；P99.9 1638.4–1745.9 μs
+  已校验回读 67108864 字节（含窗外校验），校验摘要 0x38b174b034222325
+[通过] 磁盘专项第 2 轮 · 64 KiB 顺序读写
+
+跨轮速率中位数（各轮 P99/P99.9 不合并）：
+  64 KiB 顺序读写 · 读（请求计时累计）：5258.6 IOPS，344.629 MB/s
+  64 KiB 顺序读写 · 写（请求计时累计）：1817.8 IOPS，119.131 MB/s
+  64 KiB 顺序读写 · 合计（完整阶段）：2593.4 IOPS，169.959 MB/s
+  4 KiB 随机读写 · 读（请求计时累计）：13722.4 IOPS，56.207 MB/s
+  4 KiB 随机读写 · 写（请求计时累计）：1923.7 IOPS，7.880 MB/s
+  4 KiB 随机读写 · 合计（完整阶段）：3350.3 IOPS，13.723 MB/s
+  8 KiB 随机读写 · 读（请求计时累计）：12467.4 IOPS，102.133 MB/s
+  8 KiB 随机读写 · 写（请求计时累计）：1716.8 IOPS，14.064 MB/s
+  8 KiB 随机读写 · 合计（完整阶段）：2991.0 IOPS，24.502 MB/s
+  混合八窗汇总 · 读（请求计时累计）：13647.2 IOPS，55.899 MB/s
+  混合八窗汇总 · 写（请求计时累计）：3924.6 IOPS，16.075 MB/s
+  混合八窗汇总 · 合计（完整阶段）：8294.2 IOPS，33.973 MB/s
+窗口测试不代表真实介质热降速、寿命、RAID 或高队列深度。
+
+[全套通过] 所有测试套件完成。
+make: Leaving directory '/home/mzf/competition/clock-ab.rVE3p2/try1'
