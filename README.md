@@ -40,6 +40,56 @@ halt
 
 本轮由 OpenAI Codex（GPT-6）根据用户提出的独立开发要求，辅助完成作品调研、方案设计、内核及用户态实现、QEMU 测试和说明撰写。
 
+## 进程调度：让到期任务及时运行
+
+在一个 hart 上，四个计算进程轮流使用 CPU，第五个进程每次睡眠 1 ms。旧调度器走到该进程的槽位才检查唤醒时间。现在，每次准备分配一个普通就绪槽位时，调度器会检查正时长睡眠的任务；如果已有任务到期，优先选择截止时间最早的一个。被让出的普通槽位保留在游标处，下一次正常派发后才能再次提前唤醒。主动让出、零时长睡眠、等子进程以及串口输入都不进入到期优先集合。空闲时仍沿用原有定时器与 WFI。
+
+这是对轮转调度的局部改动。运行中的用户任务仍须到下一个调度点才会让出 CPU；串口回显延迟、多核扩展和硬实时上界均未测量。
+
+### 测量方法
+
+基础提交为 `649b8c5`，包含文件恢复和此前的内存机制。对照提交 `feca7c8` 仅加入测试负载，沿用原调度器；候选为 `c10dc23`。使用相同的启动归档、QEMU virt 单核和 128 MiB RAM，每次启动使用全新数据盘，六轮按照 AB、BA 交替。
+
+`wakeprobe.elf` 启动四个 CPU 工作进程，在同一段两秒的来宾时钟窗口内累计每个进程完成的循环块（每块 1024 次迭代）。前台任务连续调用二十次 `sleep(1 ms)`，从进入系统调用前到返回后读取来宾时钟，再扣除请求的 1 ms。这个额外时间包含系统调用本身和调度等待。二十个计时样本均在后台服务窗口结束前完成，记录与串口输出延后至子进程回收之后。
+
+| 指标 | 原轮转 | 到期优先 | 变化 |
+| --- | ---: | ---: | ---: |
+| 每轮中位额外延迟（ms） | 39.54 [39.51, 39.6] | 9.13 [9.11, 9.17] | -76.91% |
+| 每轮最大额外延迟（ms） | 40.04 [39.78, 40.68] | 9.4 [9.2, 9.79] | -76.53% |
+| 后台总工作量（循环块） | 5,568,682 [5,426,889, 5,704,739] | 5,526,379.5 [4,995,501, 5,724,095] | -0.76% |
+| 最慢后台进程（循环块） | 1,382,238 [1,342,303, 1,414,651] | 1,367,335 [1,236,543, 1,406,977] | -1.08% |
+
+表中为六轮中位数 [最小, 最大]。“每轮最大额外延迟”是二十次采样的最大值，再对六轮做汇总。后台总工作量和最慢工作进程计数均越大越好。常规进程测试另用共同 ELF 和新盘交替六轮，覆盖创建、回收、任务槽恢复、主动让出与计算负载。所有指标的极值与逐轮占优次数均在汇总 CSV 中。
+
+六轮的前台唤醒中位数和最大值均下降。后台工作总量五轮下降，最慢工作进程六轮都下降，中位数分别少 0.76% 和 1.08%。常规进程对照中，主动让出与 CPU 负载的耗时中位数分别增加 0.22% 和 0.82%，区间重叠。建议对需要定时响应的单核混合负载采用此改动；现有数据不足以推断纯计算任务有吞吐收益。
+
+[唤醒的 240 个计时样本与逐进程计数](user/tests/results/deadline-wakeup/wakeup.csv) · [常规进程逐轮数据](user/tests/results/deadline-wakeup/process.csv) · [全部汇总](user/tests/results/deadline-wakeup/summary.csv) · [两轮完整回归日志](user/tests/results/deadline-wakeup/regression.log)
+
+### 复现调度实验
+
+在已取得本分支提交的仓库根目录执行。启动两次构建的内核时，共用同一个字节一致的测试归档。
+
+~~~sh
+run=$(mktemp -d)
+git worktree add --detach "$run/rr" feca7c8
+git worktree add --detach "$run/candidate" c10dc23
+make -C "$run/rr"
+make -C "$run/candidate" test TEST_REPEAT=2
+mkdir -p "$run/pair/rr" "$run/pair/candidate"
+for v in rr candidate; do
+  cp "$run/$v/build/kernel.elf" "$run/pair/$v/"
+  cp "$run/candidate/build/boot.tar" "$run/pair/$v/"
+done
+cd "$run/candidate"
+python3 user/tests/host/wakeup.py --rr ../pair/rr/kernel.elf \
+  --candidate ../pair/candidate/kernel.elf --rounds 6 --csv ../wakeup.csv
+for v in ../rr .; do make -C "$v" build-compare-all || exit 1; done
+python3 user/tests/host/compare_all.py --area process --repeat 6 \
+  --target prev=../rr/build-compare/kernel.elf --target opt=build-compare/kernel.elf --csv ../process.csv
+~~~
+
+本次由 OpenAI Codex（GPT-6）辅助完成调度策略、用户态负载、QEMU 对照实验及结果说明。
+
 ## 第一次运行
 
 在远程 VS Code 打开含有 Makefile 的项目根目录，新建终端。需要 GNU Make、RISC-V 交叉 GCC 和配套 binutils、qemu-system-riscv64、Python 3。Makefile 会寻找 riscv64-unknown-elf- 或 riscv64-linux-gnu- 等工具前缀。按顺序执行：
