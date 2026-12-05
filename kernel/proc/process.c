@@ -114,6 +114,18 @@ static struct user_task *child_of(unsigned parent, u64 pid) {
         if (pool[i].state != PROC_UNUSED && pool[i].parent==parent && pool[i].pid==pid) return &pool[i];
     return NULL;
 }
+/* Only positive sleeps enter the mask. Slots leave it before their next dispatch. */
+static unsigned earliest_due_slot(unsigned sleepers, unsigned ordinary) {
+    const u64 now = clock_time();
+    unsigned selected = ordinary;
+    for (unsigned slot = 0; slot < USER_TASK_LIMIT; ++slot) {
+        if (!(sleepers & (1U << slot)) || pool[slot].wake_time > now) continue;
+        if (selected == ordinary || pool[slot].wake_time < pool[selected].wake_time)
+            selected = slot;
+    }
+    return selected;
+}
+
 /* 外层轮转选择就绪任务；内层处理当前任务的陷入，直到它阻塞、退出或用完时间片。 */
 unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *text,
                             struct sched_sample *samples) {
@@ -133,9 +145,17 @@ unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *te
     }
     if (proc_profile_active) proc_profile_start(occupied_slots());
     __asm__ volatile("csrci sip,2; csrsi sie,2" ::: "memory");
+    unsigned sleepers = 0;
+    bool allow_early_wake = true;
     while (live) {
         bool ran=false;
-        for (unsigned i=0; i<USER_TASK_LIMIT; ++i) {
+        for (unsigned cursor = 0; cursor < USER_TASK_LIMIT;) {
+            unsigned i = cursor;
+            if (sleepers && allow_early_wake && pool[cursor].state == PROC_READY)
+                i = earliest_due_slot(sleepers, cursor);
+            bool early_wake = i != cursor;
+            /* An early dispatch borrows a turn; the displaced slot stays next. */
+            if (!early_wake) ++cursor;
             struct user_task *t=&pool[i];
             struct trap_frame *f=&t->ctx.regs;
             struct sched_sample *s = samples && i < count ? &samples[i] : NULL;
@@ -145,6 +165,8 @@ unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *te
                 if (ch>=0) { f->x[10]=ch; t->input_wait=false; t->state=PROC_READY; }
             } else if (t->state==PROC_BLOCKED && !t->waiting && clock_time()>=t->wake_time) t->state=PROC_READY;
             if (t->state!=PROC_READY) continue;
+            if (was_blocked) sleepers &= ~(1U << i);
+            allow_early_wake = !early_wake;
             if (proc_profile_active && was_blocked) proc_profile_ready(i, proc_profile_tick());
             const u8 *image=t->owned_text ? t->owned_text : text;
             if (s) {
@@ -194,6 +216,7 @@ unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *te
                     case SYS_GETCHAR: t->input_wait=true; t->state=PROC_BLOCKED; continue;
                     case SYS_SLEEP:
                         if (f->x[10]>60000) { f->x[10]=-K_EINVAL; continue; }
+                        if (f->x[10]) sleepers |= 1U << i;
                         t->wake_time=clock_time()+10000*f->x[10]; f->x[10]=0; t->state=PROC_BLOCKED; continue;
                     case SYS_SPAWN: {
                         u64 started = proc_profile_active ? proc_profile_tick() : 0;
