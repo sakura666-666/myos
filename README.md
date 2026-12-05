@@ -4,6 +4,42 @@ EastOS 是一个可以在 QEMU 上启动的 64 位 RISC-V 内核。开发时，V
 
 [分页优化实验与数据](README-optimization.md)
 
+## 撤回一次文件修改，保留之后的编辑
+
+假设配置文件里的一次修改动了两个字段。之后另一个任务修正了第三个字段。整文件恢复会一并丢掉第三个字段；EastOS 的 `unwrite` 可以只撤回前两个字段。用户在目标修改前后各做一次 `checkpoint`，此后重启仍可撤回。当前接口位于内核监视器，适用于根目录下最长 1 KiB 的普通文件。
+
+| 命令 | 实际效果 |
+| --- | --- |
+| `checkpoint /draft` | 保存当前内容。整张数据盘共两个保存位置，所有文件共享，第三次保存覆盖最早一次。 |
+| `unwrite /draft` | 比较同一文件的两个连续保存点和当前内容。只撤销这两个保存点间的差异，保留后来发生在其他字节的编辑。 |
+| `restore /draft` | 用最新有效恢复点整文件替换同名文件。 |
+| `recoveras /draft /copy` | 将最新有效恢复点写入新文件，保留工作版本。目标已存在时返回 `-17`。 |
+
+**冲突处理。** 某字节在两个保存点间没有变化时保留现值。若发生变化，现值等于后一个保存点时恢复为前值，已经等于前值时跳过，出现第三个值则返回 `-11`。先在内存中完成整文件检查，再使用活动文件的双副本提交。因此最后一个差异处遇到冲突，也不会把前面的字节改掉。该语义以字节值判断，无法识别期间修改后又写回相同值的历史。三份内容长度不同时拒绝选择性撤回，仍可使用整文件恢复或另存。
+
+**磁盘预算。** 本分支从 `d980788` 开发。普通文件沿用扇区 0–95，恢复点使用 96–101（3 KiB），交换区从 128 开始。每个恢复点以两个扇区存内容，再用一个扇区提交文件名、长度、代数和 CRC32。读取检查两个槽，采用代数最大的有效副本；两个已占用的槽都损坏时返回错误。普通文件写入不触发保存点写盘。
+
+**现场复现。** 在 Ubuntu 中运行 `make run DATA_DISK="$(mktemp)"`。在 `eastos>` 下逐行执行：
+
+~~~text
+run revision.elf
+checkpoint /draft
+run revision.elf
+checkpoint /draft
+run revision.elf
+unwrite /draft
+recoveras /draft /copy
+halt
+~~~
+
+前三次运行用户程序依次建立 1024 字节文件、修改偏移 17 和 770、再修改偏移 513。撤回后，前两处恢复，偏移 513 保留后来写入的 1。想观察冲突，可在全新临时盘重复操作，在 `unwrite` 前额外运行一次 `revision.elf`，它会把偏移 770 改成第三个值，撤回将返回 `-11`。
+
+**自动验收。** `make test-recovery` 在独立临时盘上实跑用户程序、多次关机再启动 QEMU，并从盘上解码普通文件记录，核对全部 1024 字节。覆盖重复撤回、晚位置冲突整次拒绝、恢复另存、目标已存在、整文件恢复、损坏一份回退、两份均损坏时拒绝恢复。损坏用例在虚拟机关机后翻改恢复区数据；物理断电、硬件写缓存及多核并发故障未验证。完整回归命令为 `make test TEST_REPEAT=2`。[专项日志](user/tests/results/recovery-point/special.log) · [完整回归](user/tests/results/recovery-point/regression.log)
+
+**调研与实现来源。** BirdOS 团队在项目仓库记载其获 2024 年华东区域赛 OS 原理赛道一等奖，其文件恢复设计利用索引信息。杭州电子科技大学确认 NoAxiom 获 2025 年全国内核实现赛道一等奖，作品实现了 VFS、异步文件 I/O 和页缓存。本分支从 EastOS 原有双副本结构出发独立编写，新增的是固定 3 KiB 预算下的跨重启选择性撤回、冲突检查及恢复另存。版本比较和 CRC32 都是已知技术，全球首创性未经验证。[BirdOS 项目](https://github.com/laojiahuo2003/bird-OS) · [杭电获奖报道](https://is.hdu.edu.cn/2025/0826/c8884a284988/page.htm) · [NoAxiom 技术说明](https://github.com/NoAxiom/NoAxiom-OS)
+
+本轮由 OpenAI Codex（GPT-6）根据用户提出的独立开发要求，辅助完成作品调研、方案设计、内核及用户态实现、QEMU 测试和说明撰写。
+
 ## 第一次运行
 
 在远程 VS Code 打开含有 Makefile 的项目根目录，新建终端。需要 GNU Make、RISC-V 交叉 GCC 和配套 binutils、qemu-system-riscv64、Python 3。Makefile 会寻找 riscv64-unknown-elf- 或 riscv64-linux-gnu- 等工具前缀。按顺序执行：
