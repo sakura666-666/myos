@@ -142,10 +142,11 @@ static u32 point_crc(struct point *p) {
 }
 
 /* Read both seals. Device errors abort; an invalid seal cannot outrank a valid one. */
-static int read_point(struct point *best) {
+static int read_point(struct point *best, struct point *older) {
     static const struct point_header empty;
     bool occupied = false;
     best->header.generation = 0;
+    if (older) older->header.generation = 0;
     for (unsigned bank = 0; bank < 2; ++bank) {
         struct point candidate;
         struct point_header *h = &candidate.header;
@@ -157,8 +158,13 @@ static int read_point(struct point *best) {
             h->size > sizeof(candidate.data) || h->path[0] != '/' || h->path[31]) continue;
         if (data_read(sector + 1, candidate.data) ||
             data_read(sector + 2, candidate.data + 512)) return -K_EINVAL;
-        if (point_crc(&candidate) == h->crc && h->generation > best->header.generation)
+        if (point_crc(&candidate) != h->crc) continue;
+        if (h->generation > best->header.generation) {
+            if (older && best->header.generation) *older = *best;
             *best = candidate;
+        } else if (older) {
+            *older = candidate;
+        }
     }
     if (best->header.generation) return 0;
     return occupied ? -K_EINVAL : -K_ENOENT;
@@ -169,7 +175,7 @@ int vfs_checkpoint(const char *path) {
     int rc = vfs_lookup(path, &node);
     if (rc) return rc;
     struct point p = {0};
-    rc = read_point(&p);
+    rc = read_point(&p, NULL);
     if (rc && rc != -K_ENOENT) return rc;
     u64 generation = p.header.generation + 1;
     if (!generation) return -K_EINVAL;
@@ -187,7 +193,7 @@ int vfs_checkpoint(const char *path) {
 /* With a destination, publish a new file in one commit. Never clobber an existing copy. */
 int vfs_recover(const char *source, const char *destination) {
     struct point p;
-    int rc = read_point(&p);
+    int rc = read_point(&p, NULL);
     if (rc) return rc;
     if (strcmp(source, p.header.path)) return -K_ENOENT;
     const char *path = destination ? destination : source;
@@ -205,4 +211,27 @@ int vfs_recover(const char *source, const char *destination) {
     memcpy(next.path, path, strlen(path) + 1);
     memcpy(next.data, p.data, sizeof(next.data));
     return persist(slot, &next);
+}
+
+/* Remove one sealed edit, preserving disjoint later changes. Validate before publishing. */
+int vfs_unwrite(const char *path) {
+    struct point before, after;
+    int rc = read_point(&after, &before);
+    if (rc) return rc;
+    if (!before.header.generation || before.header.generation + 1 != after.header.generation ||
+        strcmp(path, before.header.path) || strcmp(path, after.header.path)) return -K_ENOENT;
+    struct vnode *live;
+    rc = vfs_lookup(path, &live);
+    if (rc) return rc;
+    if (before.header.size != after.header.size || live->size != after.header.size)
+        return -K_EINVAL;
+    struct vnode next = *live;
+    bool changed = false;
+    for (usize i = 0; i < live->size; ++i) {
+        if (before.data[i] == after.data[i] || live->data[i] == before.data[i]) continue;
+        if (live->data[i] != after.data[i]) return -K_EAGAIN;
+        next.data[i] = before.data[i];
+        changed = true;
+    }
+    return changed ? persist(live, &next) : 0;
 }
