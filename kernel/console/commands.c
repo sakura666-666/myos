@@ -11,12 +11,13 @@
 #include <mm/page.h>
 #include <mm/mem_bench.h>
 #include <mm/vm.h>
+#include <proc/proc_profile.h>
 #include <platform/power.h>
 #include <lib/string.h>
 /* 把串口输入的一条完整命令分派给对应子系统。 */
 static void execute(const char *line) {
     if (!strcmp(line, "help"))
-        printk("help info mem test trap run <hello|file.elf> schedbench <cpu|blocking> membench <alloc|mixed|sequential> memreclaim memobserve <file.elf> memobserve-single <file.elf> halt\n");
+        printk("help info mem test trap run <hello|file.elf> schedbench <cpu|blocking> membench <alloc|mixed|sequential> procbench <file.elf> memreclaim memobserve <file.elf> memobserve-single <file.elf> halt\n");
     else if (!strcmp(line, "run hello")) {
         i64 status = user_run_hello();
         printk("[run] exit=%ld\n", status);
@@ -33,6 +34,8 @@ static void execute(const char *line) {
     else if (!strcmp(line, "test")) selftest_run();
     else if (!strcmp(line, "schedbench cpu")) user_sched_benchmark(false);
     else if (!strcmp(line, "schedbench blocking")) user_sched_benchmark(true);
+    else if (strlen(line) > 10 && !memcmp(line, "procbench ", 10))
+        user_proc_benchmark(line + 10);
     else if (!strcmp(line, "membench alloc")) mem_allocator_benchmark();
     else if (!strcmp(line, "membench mixed")) user_mem_fault_benchmark("memory.elf");
     else if (!strcmp(line, "membench sequential")) user_mem_fault_benchmark("memseq.elf");
