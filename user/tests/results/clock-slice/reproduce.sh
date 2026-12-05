@@ -13,7 +13,7 @@ git -C "$repo" worktree add --detach "$run/try1" 882b549
 git -C probe apply "$fixtures/clean-clock.patch"
 git -C sched apply "$fixtures/adaptive-slice.patch"
 git -C stress apply "$fixtures/dirty-cold-guest.patch"
-for variant in base probe sched; do
+for variant in try1 base probe sched; do
     make -C "$variant" test TEST_REPEAT=2 >"$variant.test.log" 2>&1
 done
 for variant in probe sched; do cp base/build/boot.tar "$variant/build/boot.tar"; done
