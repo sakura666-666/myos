@@ -163,6 +163,8 @@ $(addprefix $(BUILD)/,fscl1.elf fscl2.elf fscl4.elf fsclwork.elf): $(TEST_ROOT)/
 USER_APPS := diskhello.elf shell.elf memory.elf memseq.elf counter.elf \
 memory-full.elf memory-dirty.elf membhot.elf membadj.elf membskip.elf membsolo.elf membmix.elf membscan.elf $(notdir $(PROC_TARGETS)) $(notdir $(FS_TARGETS))
 endif
+USER_APPS += revision.elf
+
 $(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS)) Makefile
 	tar --format=ustar -cf $@ -C $(BUILD) $(USER_APPS)
 
@@ -205,6 +207,7 @@ test: all
 	printf '\n[1/6] 启动、功能回归与换页性能\n'; \
 	$(PYTHON) -u $(TEST_ROOT)/host/smoke.py $(TEST_ARGS) --performance || status=1; \
 	$(PYTHON) $(TEST_ROOT)/host/explain.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf" || status=1; \
+	$(PYTHON) $(TEST_ROOT)/host/recovery.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf" || status=1; \
 	printf '\n[2/6] 内存正确性与边界回归\n'; \
 	$(PYTHON) -u $(TEST_ROOT)/host/mem_regress.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf" || status=1; \
 	printf '\n[3/6] 进程调度性能\n'; \
@@ -247,3 +250,7 @@ build-compare-all:
 	$(MAKE) BUILD=build-compare COMPARE_RAW=1 all
 test-compare-all: build-compare-all
 	$(PYTHON) -u $(COMPARE_ROOT)/host/compare_all.py --qemu "$(QEMU)" --target try1=build-compare/kernel.elf --repeat "$(TEST_REPEAT)"
+
+.PHONY: test-recovery
+test-recovery: all
+	$(PYTHON) $(TEST_ROOT)/host/recovery.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf"
