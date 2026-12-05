@@ -163,7 +163,12 @@ $(addprefix $(BUILD)/,fscl1.elf fscl2.elf fscl4.elf fsclwork.elf): $(TEST_ROOT)/
 USER_APPS := diskhello.elf shell.elf memory.elf memseq.elf counter.elf \
 memory-full.elf memory-dirty.elf membhot.elf membadj.elf membskip.elf membsolo.elf membmix.elf membscan.elf $(notdir $(PROC_TARGETS)) $(notdir $(FS_TARGETS))
 endif
-USER_APPS += revision.elf
+$(BUILD)/wakecpu.elf: WAKE_FLAGS := -DWAKE_WORKER
+$(BUILD)/wakecpu.elf $(BUILD)/wakeprobe.elf: $(TEST_ROOT)/guest/wakeup.c user/user.ld Makefile | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(COMPARE_CFLAGS) $(WAKE_FLAGS) -Wl,-T,user/user.ld -o $@ $<
+
+USER_APPS += revision.elf wakecpu.elf wakeprobe.elf
 
 $(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS)) Makefile
 	tar --format=ustar -cf $@ -C $(BUILD) $(USER_APPS)
