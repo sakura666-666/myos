@@ -166,7 +166,7 @@ endif
 $(BUILD)/wakecpu.elf: WAKE_FLAGS := -DWAKE_WORKER
 $(BUILD)/wakecpu.elf $(BUILD)/wakeprobe.elf: $(TEST_ROOT)/guest/wakeup.c user/user.ld Makefile | check-tools
 	@mkdir -p $(BUILD)
-	$(KCC) $(ARCH_FLAGS) $(COMPARE_CFLAGS) $(WAKE_FLAGS) -Wl,-T,user/user.ld -o $@ $<
+	$(KCC) $(ARCH_FLAGS) -Os -ffreestanding -fno-builtin -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none $(WAKE_FLAGS) -Wl,-T,user/user.ld -o $@ $<
 
 USER_APPS += revision.elf wakecpu.elf wakeprobe.elf
 
