@@ -64,6 +64,7 @@ void vm_init(void) {
         map_page(port, port, PTE_R | PTE_W);
     map_page(PLATFORM_UART_BASE, PLATFORM_UART_BASE, PTE_R | PTE_W);
     map_page(PLATFORM_TEST_BASE, PLATFORM_TEST_BASE, PTE_R | PTE_W);
+    map_page(0x02004000UL, 0x02004000UL, PTE_R | PTE_W);
 
     /* 临时别名验证硬件确实翻译了虚拟地址，复用 UART 所在的末级页表，验证后撤销映射。 */
     const uptr alias = PLATFORM_UART_BASE + 9 * PAGE_SIZE;
@@ -244,7 +245,7 @@ bool prepare_task(struct user_task *t, const u8 *text) {
     t->leaf[(USER_STACK >> 12) & 511] = table_entry(t->stack) | PTE_U | PTE_R | PTE_W | PTE_A | PTE_D;
     return true;
 }
-/* 先读整块，成功后一次发布映射。失败路径仍可使用单页换入。 */
+/* 先读整块，成功后一次发布映射。槽满时仅挑选未访问且干净的冷页回收，不触发脏页写回或伤害热集。 */
 static bool read_page_group(struct user_task *t, unsigned page) {
     unsigned first = (USER_DATA_BASE >> 12) & 511;
     unsigned slots[GROUP_PAGES];
@@ -252,18 +253,31 @@ static bool read_page_group(struct user_task *t, unsigned page) {
     for (unsigned j = 0; j < GROUP_PAGES; ++j)
         if (t->leaf[first + page + j] & PTE_V) {
             ++stats.already_mapped;
+            if (mem_observe.active) ++t->observation.already_mapped;
             return false;
         }
     for (unsigned i = 0; i < USER_RESIDENT_PAGES && free_count < GROUP_PAGES; ++i)
         if (!t->resident[i].frame) slots[free_count++] = i;
+    unsigned pos = t->hand;
+    unsigned scanned = 0;
+    while (free_count < GROUP_PAGES && scanned < USER_RESIDENT_PAGES) {
+        if (t->resident[pos].frame) {
+            u64 victim = t->leaf[first + t->resident[pos].page];
+            if (!(victim & (PTE_A | PTE_D))) slots[free_count++] = pos;
+        }
+        pos = (pos + 1) % USER_RESIDENT_PAGES;
+        ++scanned;
+    }
     if (free_count != GROUP_PAGES) {
         ++stats.insufficient_slots;
+        if (mem_observe.active) ++t->observation.insufficient_slots;
         return false;
     }
 
     u8 *block = page_alloc_block();
     if (!block) {
         ++stats.block_unavailable;
+        if (mem_observe.active) ++t->observation.block_unavailable;
         return false;
     }
     ++stats.swap_requests;
@@ -275,14 +289,25 @@ static bool read_page_group(struct user_task *t, unsigned page) {
     }
     page_split_block(block);
     for (unsigned j = 0; j < GROUP_PAGES; ++j) {
+        unsigned s = slots[j];
+        if (t->resident[s].frame) {
+            u64 *victim = &t->leaf[first + t->resident[s].page];
+            if (mem_observe.active) mem_observe_access(t, s, *victim, true);
+            *victim = 0;
+            page_free(t->resident[s].frame);
+        }
         u8 *frame = block + j * PAGE_SIZE;
-        t->resident[slots[j]].frame = frame;
-        t->resident[slots[j]].page = page + j;
-        t->resident[slots[j]].speculative = mem_observe.active && j != 0;
+        t->resident[s].frame = frame;
+        t->resident[s].page = page + j;
+        t->resident[s].speculative = mem_observe.active && j != 0;
         /* 预读页由硬件在实际访问时设置 A 位，Clock 仍能独立回收。 */
         t->leaf[first + page + j] = table_entry(frame) | PTE_R | PTE_W | PTE_U;
     }
-    if (mem_observe.active) t->observation.prefetched += GROUP_PAGES - 1;
+    if (scanned) t->hand = pos;
+    if (mem_observe.active) {
+        t->observation.prefetched += GROUP_PAGES - 1;
+        ++t->observation.groups;
+    }
     stats.page_ins += GROUP_PAGES;
     ++stats.groups;
     return true;
@@ -500,9 +525,11 @@ void user_mem_observe(const char *name, bool single_page_only) {
                    pid, v->prefetched, v->useful, v->wasted);
         else
             printk("[memobserve] tag=%lu pid=%u tick=%lu faults=%lu read_req=%lu read_bytes=%lu "
-                   "prefetched=%lu useful=%lu wasted=%lu\n", mem_observe.events[i].tag, pid,
+                   "prefetched=%lu useful=%lu wasted=%lu groups=%lu already_mapped=%lu "
+                   "insufficient_slots=%lu block_unavailable=%lu\n", mem_observe.events[i].tag, pid,
                    mem_observe.events[i].tick, v->faults, v->read_req, v->read_bytes,
-                   v->prefetched, v->useful, v->wasted);
+                   v->prefetched, v->useful, v->wasted, v->groups, v->already_mapped,
+                   v->insufficient_slots, v->block_unavailable);
     }
     if (mem_observe.overflow) {
         printk("[memobserve] FAIL: snapshot buffer overflow\n");

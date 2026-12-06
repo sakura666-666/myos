@@ -128,6 +128,22 @@ static struct user_task *child_of(unsigned parent, u64 pid) {
         if (pool[i].state != PROC_UNUSED && pool[i].parent==parent && pool[i].pid==pid) return &pool[i];
     return NULL;
 }
+#define CLINT_MTIMECMP ((volatile u64 *)0x02004000UL)
+#define TIMER_SLICE_TICKS 100000UL
+
+static void arm_timer_deadline(u64 slice_deadline, unsigned sleepers, bool allow_early_wake) {
+    u64 now = clock_time();
+    u64 alarm = slice_deadline;
+    if (sleepers && allow_early_wake) {
+        for (unsigned slot = 0; slot < USER_TASK_LIMIT; ++slot) {
+            if ((sleepers & (1U << slot)) && pool[slot].wake_time < alarm)
+                alarm = pool[slot].wake_time;
+        }
+    }
+    if (alarm < now + 100UL) alarm = now + 100UL;
+    *CLINT_MTIMECMP = alarm;
+}
+
 /* Only positive sleeps enter the mask. Slots leave it before their next dispatch. */
 static unsigned earliest_due_slot(unsigned sleepers, unsigned ordinary) {
     const u64 now = clock_time();
@@ -191,8 +207,10 @@ unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *te
                 ++s->dispatches;
             }
             bool first_entry = true;
+            u64 slice_deadline = clock_time() + TIMER_SLICE_TICKS;
             ran=true; t->state=PROC_RUNNING;
             while (t->state==PROC_RUNNING) {
+                arm_timer_deadline(slice_deadline, sleepers, allow_early_wake);
                 /* 用户寄存器与地址空间必须属于同一进程，先切页表再恢复现场。 */
                 select_table(t->table);
                 if (proc_profile_active && first_entry) {
@@ -291,7 +309,10 @@ unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *te
                 if (proc_profile_active) proc_profile_slots(occupied_slots());
             }
         }
-        if (!ran && live) __asm__ volatile("csrci sip,2; wfi" ::: "memory");
+        if (!ran && live) {
+            arm_timer_deadline(clock_time() + TIMER_SLICE_TICKS, sleepers, true);
+            __asm__ volatile("csrci sip,2; wfi" ::: "memory");
+        }
     }
     if (proc_profile_active) proc_profile_finish();
     __asm__ volatile("csrci sie,2; csrci sip,2" ::: "memory");

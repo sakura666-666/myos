@@ -17,10 +17,13 @@ CASES = {
     'skip_single': ('membskip.elf', False, (200, 201, 202), '跳过邻页／单页'),
     'transition_batch': ('memphase.elf', True, (500, 501, 502, 503), '阶段切换／批量'),
     'transition_single': ('memphase.elf', False, (500, 501, 502, 503), '阶段切换／单页'),
+    'steady_batch': ('memsteady.elf', True, (600, 601, 602, 603), '稳态满槽／批量'),
+    'steady_single': ('memsteady.elf', False, (600, 601, 602, 603), '稳态满槽／单页'),
     'solo': ('membsolo.elf', True, (300, 301), '目标进程独跑'),
     'mixed': ('membmix.elf', True, (300, 301, 400, 401, 402), '目标进程与扫描混跑'),
 }
-METRICS = ('tick', 'faults', 'read_req', 'read_bytes', 'prefetched', 'useful', 'wasted')
+METRICS = ('tick', 'faults', 'read_req', 'read_bytes', 'prefetched', 'useful', 'wasted',
+           'groups', 'already_mapped', 'insufficient_slots', 'block_unavailable')
 MARK = re.compile(r'^\[memobserve\] tag=(\d+) pid=(\d+) ' +
                   ' '.join(fr'{key}=(\d+)' for key in METRICS) + r'\r?$', re.MULTILINE)
 RESULT = re.compile(r'^\[memobserve\] result=(-?\d+)\r?$', re.MULTILINE)
@@ -69,6 +72,14 @@ def parse(case, output):
             if row['read_bytes'] != 4096 * (row['read_req'] + row['prefetched']):
                 raise ValueError('阶段读取字节数与读请求和附带页数不符')
         return rows
+    if case.startswith('steady_'):
+        rows = [phase('steady_scan', 600, 601, 96), phase('steady_mix', 602, 603, 80)]
+        if case.endswith('_single') and marks[603]['prefetched']:
+            raise ValueError('稳态满槽的单页对照发生了预读')
+        for row in rows:
+            if row['read_bytes'] != 4096 * (row['read_req'] + row['prefetched']):
+                raise ValueError('稳态阶段读取字节数与读请求和附带页数不符')
+        return rows
     rows = [phase('victim', 300, 301, 512)]
     if case == 'mixed':
         a, b, c, d, e = (marks[k] for k in (300, 301, 400, 401, 402))
@@ -88,15 +99,20 @@ PHASE = {
     'hot_after': '扫描后重访热区', 'measure': '32 次访问测量窗口',
     'drain': '后续驱逐（不计入 A/B 耗时）', 'victim': '目标进程',
     'scanner': '扫描进程', 'prefix': '连续扫描', 'jump': '跳到远区', 'reuse': '八页热集重访',
+    'steady_scan': '稳态纯顺扫', 'steady_mix': '稳态顺扫+热集',
 }
 
 
 def print_row(row):
+    fb = row['already_mapped'] + row['insufficient_slots'] + row['block_unavailable']
+    extra = (f"；成组 {row['groups']} 次，回退 {fb} 次"
+             f"(槽不足={row['insufficient_slots']},已映射={row['already_mapped']},块不可用={row['block_unavailable']})"
+             if row['groups'] or fb else '')
     print(f"    {PHASE[row['phase']]} PID {row['pid']}：{row['touches']} 次页访问，"
           f"{row['faults']} 次缺页，交换读取 {row['read_req']} 请求／{row['read_bytes']} 字节，"
           f"历时 {row['elapsed_us']} μs；邻页装入／使用／未用淘汰增量 "
           f"{row['prefetched']}/{row['useful']}/{row['wasted']}，"
-          f"结束时仍待判定 {row['pending_at_end']} 页", flush=True)
+          f"结束时仍待判定 {row['pending_at_end']} 页{extra}", flush=True)
 
 
 def show_pairs(results):
@@ -115,6 +131,13 @@ def show_pairs(results):
               f"读取字节 {one['read_bytes']} → {bat['read_bytes']}；"
               f"批量邻页使用 {bat['useful']}、未用淘汰 {bat['wasted']}、"
               f"期末待判定 {bat['pending_at_end']}。")
+    print('  稳态满槽对照（4 KiB 单页 → 允许成组换入）')
+    for one, bat in zip(results['steady_single'], results['steady_batch']):
+        print(f"    {PHASE[one['phase']]}：缺页 {one['faults']} → {bat['faults']}，"
+              f"交换读请求 {one['read_req']} → {bat['read_req']}，"
+              f"读取字节 {one['read_bytes']} → {bat['read_bytes']}，"
+              f"用时 {one['elapsed_us']} → {bat['elapsed_us']} μs；"
+              f"成组 {bat['groups']} 次，槽不足回退 {bat['insufficient_slots']} 次。")
     solo = results['solo'][0]
     mix = results['mixed'][0]
     print(f"  混跑相对独跑，目标进程缺页差 {mix['faults'] - solo['faults']:+}，"
@@ -197,6 +220,8 @@ def main():
                     results[case] = rows
                     if case.startswith('transition_'):
                         samples[case.split('_')[1]].extend(rows)
+                        elapsed[case].append(sum(row['tick'] for row in rows))
+                    elif case.startswith('steady_'):
                         elapsed[case].append(sum(row['tick'] for row in rows))
                     else:
                         elapsed[case].append(next(row['tick'] for row in rows

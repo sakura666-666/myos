@@ -12,7 +12,7 @@ static long call(word number, word arg)
 static void mark(word tag) { (void)call(18, tag); }
 #if MEM_PERF_CASE == 0
 #define DATA_PAGES 136U
-#elif MEM_PERF_CASE == 1 || MEM_PERF_CASE == 2 || MEM_PERF_CASE == 5 || MEM_PERF_CASE == 6
+#elif MEM_PERF_CASE == 1 || MEM_PERF_CASE == 2 || MEM_PERF_CASE == 5 || MEM_PERF_CASE == 6 || MEM_PERF_CASE == 7
 #define DATA_PAGES 128U
 #elif MEM_PERF_CASE == 3 || MEM_PERF_CASE == 4
 #define DATA_PAGES HOT
@@ -82,6 +82,27 @@ void _start(void)
         for (unsigned i = 0; i < HOT; ++i)
             ok &= CELL(111 - i) == 0;
     mark(503);
+#elif MEM_PERF_CASE == 7
+    /* Fill all 32 resident slots before entering steady-state measurement. */
+    for (unsigned i = 0; i < 32; ++i)
+        ok &= CELL(i) == 0;
+    mark(600);
+    /* Steady-state sequential scan across 96 pages (6 aligned 64 KiB blocks). */
+    for (unsigned i = 32; i < 128; ++i)
+        ok &= CELL(i) == 0;
+    mark(601);
+    /* Re-warm 8 hot pages (120..127) with PTE_A set before interleaved scan. */
+    for (unsigned pass = 0; pass < 2; ++pass)
+        for (unsigned i = 120; i < 128; ++i)
+            ok &= CELL(i) == 0;
+    mark(602);
+    for (unsigned r = 0; r < 2; ++r) {
+        for (unsigned i = 32 + r * 32; i < 64 + r * 32; ++i)
+            ok &= CELL(i) == 0;
+        for (unsigned i = 120; i < 128; ++i)
+            ok &= CELL(i) == 0;
+    }
+    mark(603);
 #else
     mark(400);
     for (unsigned pass = 0; pass < 4; ++pass) {

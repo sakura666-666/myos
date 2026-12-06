@@ -182,7 +182,10 @@ $(BUILD)/wakescan.elf $(BUILD)/wakewrite.elf: $(TEST_ROOT)/guest/wakeup.c user/m
 $(BUILD)/memphase.elf: $(TEST_ROOT)/guest/mem_perf.c user/memory.ld Makefile | check-tools
 	$(KCC) $(ARCH_FLAGS) -DMEM_PERF_CASE=6 $(MEMTEST_CFLAGS) -o $@ $<
 
-USER_APPS += revision.elf wakecpu.elf wakeprobe.elf memphase.elf
+$(BUILD)/memsteady.elf: $(TEST_ROOT)/guest/mem_perf.c user/memory.ld Makefile | check-tools
+	$(KCC) $(ARCH_FLAGS) -DMEM_PERF_CASE=7 $(MEMTEST_CFLAGS) -o $@ $<
+
+USER_APPS += revision.elf wakecpu.elf wakeprobe.elf memphase.elf memsteady.elf
 
 $(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS)) Makefile
 	tar --format=ustar -cf $@ -C $(BUILD) $(USER_APPS)

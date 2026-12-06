@@ -28,6 +28,7 @@ struct user_task {
     struct { u8 *frame; unsigned page; bool speculative; } resident[USER_RESIDENT_PAGES];
     struct mem_observation {
         u64 faults, read_req, read_bytes, prefetched, useful, wasted;
+        u64 groups, already_mapped, insufficient_slots, block_unavailable;
     } observation;
     bool owns_backing;
     u8 *owned_text;
