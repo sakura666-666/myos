@@ -136,6 +136,25 @@ python3 user/tests/host/compare_all.py --area process --repeat 6 \
 
 QEMU 5.1.0，RISC-V virt、单核、128 MiB。原始 try1、共同起点和两个候选的 `make test TEST_REPEAT=2` 均通过。专项每组交替六轮，每次启动独立数据镜像。双版本实验使用同一启动归档，三版本通用实验核对同名来宾 ELF 哈希。CSV 中 `prev`、`base` 和唤醒表中的 `rr` 均指 `4267725`；`probe` 是换页候选，`opt` 随专项指对应候选。从本实验分支根目录执行 `bash user/tests/results/clock-slice/reproduce.sh` 可在新工作树复现。原始数据、两份内核补丁、新负载、完整回归日志和哈希均在同一目录。[逐轮 CSV、汇总与复现脚本](user/tests/results/clock-slice)
 
+## 启动数据保护与空读换页演示
+
+开机时两个用户任务验证抢占、轮转、栈、进程号、主动让出和退出。普通文件读写在独立数据盘上的测试验证。启动不会创建或改写 `/worker`。重启用例先把一份 1 KiB 用户文件另存为 `/worker`，再逐字节验证；另一次破坏其两个副本的头部，验证仍能进入监视器并访问健康文件。
+
+在 Ubuntu 上执行 `make run DATA_DISK="$(mktemp)"`，在监视器依次输入 `run eofprobe.elf`、`memobserve readback.elf`、`halt`。第一个程序用 96 个不同的 4 KiB 用户页作为空文件的读缓冲区。相同来宾归档下，旧版 `eec6811` 有 96 次换入、64 次脏页写回、160 次交换请求；当前三项均为 0，均返回 37。第二个程序把文件中的一个字节读入页末，验证短读长度，强制驱逐该页并重新读回内容。改动限定在文件读取与页表脏位的处理，Clock、驻留预算和预读规则沿用原实现。[两版串口记录](user/tests/results/boot-eof/eof.log)
+
+### 文件校验的独立对照
+
+在已经完成上述修复的内核上，仅替换 CRC32 计算。每批六轮交替运行，第二批对调标签以反转首轮顺序。每次独立磁盘启动，来宾 ELF 哈希一致。两版在相同文件编辑与保存点操作后，前 102 个扇区逐字节一致；交叉启动后均恢复并核对了文件内容。两版均通过 `make test TEST_REPEAT=2`。表中为中位数 [最小值, 最大值]。
+
+| 指标 | 批次 | 原 CRC | 查表候选 | 候选占优 |
+| --- | --- | ---: | ---: | ---: |
+| 512 次整文件写（ms） | crc.csv | 232.92 [215.35, 239.52] | 226.15 [213.81, 311.34] | 4/6 |
+| 512 次整文件写（ms） | reverse.csv | 230.70 [220.20, 234.81] | 225.48 [216.90, 243.36] | 5/6 |
+| 混合吞吐（ops/s） | crc.csv | 7058.46 [6303.83, 7658.98] | 7283.54 [6732.10, 7595.97] | 4/6 |
+| 混合吞吐（ops/s） | reverse.csv | 7466.50 [6883.74, 7649.85] | 7428.68 [6503.73, 7939.23] | 2/6 |
+
+两批结果未同时达到采用条件，保留原 CRC32 实现，查表候选仅留作实验补丁。 采用条件为整文件写与混合吞吐在两批中位数上均改善，且各至少 8/12 轮占优。[逐轮 CSV、兼容性及完整日志](user/tests/results/boot-eof)
+
 ## 第一次运行
 
 在远程 VS Code 打开含有 Makefile 的项目根目录，新建终端。需要 GNU Make、RISC-V 交叉 GCC 和配套 binutils、qemu-system-riscv64、Python 3。Makefile 会寻找 riscv64-unknown-elf- 或 riscv64-linux-gnu- 等工具前缀。按顺序执行：
@@ -239,7 +258,7 @@ run shell.elf 进入用户态命令行。输入 ls、cat /文件名 或 ELF 文�
 ### 两个示例怎么区分
 
 - [diskhello.S](user/tests/guest/diskhello.S) 是从磁盘装入的程序。在项目根目录执行 `make run`，看到 eastos> 后输入 `run diskhello.elf`。
-- [hello.S](user/hello.S) 是编入内核的用户态样例。输入 `run hello` 会看到 hello EastOS 和 exit=0。同一文件里的 user_worker 用于测试轮转、任务栈和文件读写。
+- [hello.S](user/hello.S) 是编入内核的用户态样例。输入 `run hello` 会看到 hello EastOS 和 exit=0。同一文件里的 user_worker 用于测试轮转、任务栈和进程号。
 
 要检查系统调用，先找用户代码里的 ecall，再读 [process.c](kernel/proc/process.c) 的 run_tasks 与 task_io。系统调用编号在 [stubs.h](kernel/include/compat/stubs.h) 的 syscall_number 中。自动测试在项目根目录用 `make test`，退出模拟器用 `halt`。
 

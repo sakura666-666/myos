@@ -1,0 +1,4 @@
+base run eofprobe.elf [paging] faults=0 page_ins=96 dirty_outs=64 swap_requests=160 table_switches=206 groups=0 group_fallbacks=0 already_mapped=0 insufficient_slots=0 block_unavailable=0 group_read_errors=0 [run] result=37
+base memobserve readback.elf [paging] faults=80 page_ins=97 dirty_outs=2 swap_requests=84 table_switches=176 groups=1 group_fallbacks=3 already_mapped=0 insufficient_slots=3 block_unavailable=0 group_read_errors=0 [memobserve] result=37
+fix run eofprobe.elf [paging] faults=0 page_ins=0 dirty_outs=0 swap_requests=0 table_switches=202 groups=0 group_fallbacks=0 already_mapped=0 insufficient_slots=0 block_unavailable=0 group_read_errors=0 [run] result=37
+fix memobserve readback.elf [paging] faults=81 page_ins=97 dirty_outs=1 swap_requests=83 table_switches=178 groups=1 group_fallbacks=3 already_mapped=0 insufficient_slots=3 block_unavailable=0 group_read_errors=0 [memobserve] result=37
