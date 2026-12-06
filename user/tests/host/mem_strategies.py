@@ -15,6 +15,8 @@ CASES = {
     'adj_single': ('membadj.elf', False, (200, 201, 202), '相邻访问／单页'),
     'skip_batch': ('membskip.elf', True, (200, 201, 202), '跳过邻页／批量'),
     'skip_single': ('membskip.elf', False, (200, 201, 202), '跳过邻页／单页'),
+    'transition_batch': ('memphase.elf', True, (500, 501, 502, 503), '阶段切换／批量'),
+    'transition_single': ('memphase.elf', False, (500, 501, 502, 503), '阶段切换／单页'),
     'solo': ('membsolo.elf', True, (300, 301), '目标进程独跑'),
     'mixed': ('membmix.elf', True, (300, 301, 400, 401, 402), '目标进程与扫描混跑'),
 }
@@ -58,6 +60,15 @@ def parse(case, output):
         if case.endswith('_single') and marks[202]['prefetched']:
             raise ValueError('单页对照仍然发生了批量预读')
         return rows
+    if case.startswith('transition_'):
+        rows = [phase('prefix', 500, 501, 21), phase('jump', 501, 502, 48),
+                phase('reuse', 502, 503, 128)]
+        if case.endswith('_single') and marks[503]['prefetched']:
+            raise ValueError('阶段切换的单页对照发生了预读')
+        for row in rows:
+            if row['read_bytes'] != 4096 * (row['read_req'] + row['prefetched']):
+                raise ValueError('阶段读取字节数与读请求和附带页数不符')
+        return rows
     rows = [phase('victim', 300, 301, 512)]
     if case == 'mixed':
         a, b, c, d, e = (marks[k] for k in (300, 301, 400, 401, 402))
@@ -76,7 +87,7 @@ PHASE = {
     'hot_before': '扫描前访问热区', 'cold_scan': '连续扫描冷区',
     'hot_after': '扫描后重访热区', 'measure': '32 次访问测量窗口',
     'drain': '后续驱逐（不计入 A/B 耗时）', 'victim': '目标进程',
-    'scanner': '扫描进程',
+    'scanner': '扫描进程', 'prefix': '连续扫描', 'jump': '跳到远区', 'reuse': '八页热集重访',
 }
 
 
@@ -98,10 +109,44 @@ def show_pairs(results):
               f"{bat['useful'] + drain['useful']}/{bat['wasted'] + drain['wasted']} 页。", flush=True)
         if not bat['prefetched']:
             print('    本轮批量未触发，不能用这一轮判断预读收益。', flush=True)
+    print('  阶段切换对照（4 KiB 单页 → 允许 64 KiB 成组换入）')
+    for one, bat in zip(results['transition_single'], results['transition_batch']):
+        print(f"    {PHASE[one['phase']]}：交换读请求 {one['read_req']} → {bat['read_req']}，"
+              f"读取字节 {one['read_bytes']} → {bat['read_bytes']}；"
+              f"批量邻页使用 {bat['useful']}、未用淘汰 {bat['wasted']}、"
+              f"期末待判定 {bat['pending_at_end']}。")
     solo = results['solo'][0]
     mix = results['mixed'][0]
     print(f"  混跑相对独跑，目标进程缺页差 {mix['faults'] - solo['faults']:+}，"
           f"用时差 {(mix['tick'] - solo['tick']) / 10:+.1f} μs。", flush=True)
+
+
+def write_transition_chart(path, samples):
+    """同一指标的三阶段、两策略共享刻度，保留中位数与范围。"""
+    metrics = [('read_req', '交换读请求'), ('read_bytes', '读取字节'),
+               ('useful', '首次使用的邻页'), ('wasted', '未用即淘汰'),
+               ('pending_at_end', '期末待判定')]
+    with path.open('x', encoding='utf-8') as report:
+        report.write('<!doctype html><meta charset="utf-8"><html lang="zh-CN">'
+                     '<title>换入策略阶段对照</title><style>body{font:16px sans-serif;'
+                     'max-width:68em;margin:2em auto}td,th{padding:.4em;text-align:left}'
+                     'meter{width:7em}table{border-collapse:collapse}tr{border-bottom:1px solid #ddd}'
+                     '</style><h1>同一进程的换入策略对照</h1>'
+                     '<p>数值为跨轮中位数 [最小, 最大]。每项指标独立定标。</p>')
+        for key, label in metrics:
+            limit = max(1, max(row[key] for rows in samples.values() for row in rows))
+            report.write(f'<h2>{label}</h2><table><tr><th>阶段</th><th>纯 4 KiB</th>'
+                         '<th>允许 64 KiB 成组换入</th></tr>')
+            for phase in ('prefix', 'jump', 'reuse'):
+                report.write(f'<tr><th>{PHASE[phase]}</th>')
+                for mode in ('single', 'batch'):
+                    values = [row[key] for row in samples[mode] if row['phase'] == phase]
+                    mid = median(values)
+                    report.write(f'<td><meter min="0" max="{limit}" value="{mid}"></meter> '
+                                 f'{mid:g} [{min(values)}, {max(values)}]</td>')
+                report.write('</tr>')
+            report.write('</table>')
+        report.write('</html>')
 
 
 def main():
@@ -119,6 +164,7 @@ def main():
     stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
     output = args.csv or kernel.parent / f'mem-strategies-{stamp}.csv'
     elapsed = {case: [] for case in CASES}
+    samples = {'single': [], 'batch': []}
     opened = False
     try:
         with output.open('x', encoding='utf-8-sig', newline='') as f:
@@ -142,16 +188,23 @@ def main():
                         print_row(row)
                     print(f'[通过] 策略第 {trial} 轮 · {title}', flush=True)
                     results[case] = rows
-                    elapsed[case].append(next(row['tick'] for row in rows
-                                              if row['phase'] in ('cold_scan', 'measure', 'victim')))
+                    if case.startswith('transition_'):
+                        samples[case.split('_')[1]].extend(rows)
+                        elapsed[case].append(sum(row['tick'] for row in rows))
+                    else:
+                        elapsed[case].append(next(row['tick'] for row in rows
+                                                  if row['phase'] in ('cold_scan', 'measure', 'victim')))
                 show_pairs(results)
+        chart = output.with_name(output.stem + '-phases.html')
+        write_transition_chart(chart, samples)
+        print(f'阶段切换对照图：{chart}', flush=True)
     except (OSError, RuntimeError) as exc:
         print(f'[失败] {exc}', flush=True)
         if opened:
             print(f'已完成用例的数据仍保存在：{output}', flush=True)
         return 1
 
-    print('\n策略跨轮中位数（冷热仅冷扫；预读仅测量；混跑仅目标进程）：')
+    print('\n策略跨轮中位数（阶段切换为三段合计；冷热仅冷扫；预读仅测量；混跑仅目标进程）：')
     for case, times in elapsed.items():
         print(f'  {CASES[case][3]}：{median(times) / 10:.1f} μs')
     print('用时是来宾墙钟，含观测边界开销和调度等待；不是单次缺页服务时间。')

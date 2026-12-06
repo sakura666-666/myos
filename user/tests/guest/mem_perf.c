@@ -12,7 +12,7 @@ static long call(word number, word arg)
 static void mark(word tag) { (void)call(18, tag); }
 #if MEM_PERF_CASE == 0
 #define DATA_PAGES 136U
-#elif MEM_PERF_CASE == 1 || MEM_PERF_CASE == 2 || MEM_PERF_CASE == 5
+#elif MEM_PERF_CASE == 1 || MEM_PERF_CASE == 2 || MEM_PERF_CASE == 5 || MEM_PERF_CASE == 6
 #define DATA_PAGES 128U
 #elif MEM_PERF_CASE == 3 || MEM_PERF_CASE == 4
 #define DATA_PAGES HOT
@@ -68,6 +68,20 @@ void _start(void)
     if (child > 0)
         ok &= call(9, (word)child) == 37;
 #endif
+#elif MEM_PERF_CASE == 6
+    mark(500);
+    for (unsigned i = 0; i <= 20; ++i)
+        ok &= CELL(i) == 0;
+    mark(501);
+    /* Abandon the remainder of the prefetched region and turn over the slots. */
+    for (unsigned i = 64; i < 112; ++i)
+        ok &= CELL(i) == 0;
+    mark(502);
+    /* Revisit eight warm pages in reverse order at each pass. */
+    for (unsigned pass = 0; pass < 16; ++pass)
+        for (unsigned i = 0; i < HOT; ++i)
+            ok &= CELL(111 - i) == 0;
+    mark(503);
 #else
     mark(400);
     for (unsigned pass = 0; pass < 4; ++pass) {

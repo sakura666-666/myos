@@ -179,7 +179,10 @@ $(BUILD)/wakewrite.elf: MIX_FLAGS := -DWAKE_WRITER
 $(BUILD)/wakescan.elf $(BUILD)/wakewrite.elf: $(TEST_ROOT)/guest/wakeup.c user/memory.ld user/user.ld Makefile | check-tools
 	$(KCC) $(ARCH_FLAGS) $(subst user/memory.ld,$(MIX_LD),$(MEMTEST_CFLAGS)) -fno-builtin -DWAKE_WORKER $(MIX_FLAGS) -o $@ $<
 
-USER_APPS += revision.elf wakecpu.elf wakeprobe.elf
+$(BUILD)/memphase.elf: $(TEST_ROOT)/guest/mem_perf.c user/memory.ld Makefile | check-tools
+	$(KCC) $(ARCH_FLAGS) -DMEM_PERF_CASE=6 $(MEMTEST_CFLAGS) -o $@ $<
+
+USER_APPS += revision.elf wakecpu.elf wakeprobe.elf memphase.elf
 
 $(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS)) Makefile
 	tar --format=ustar -cf $@ -C $(BUILD) $(USER_APPS)
