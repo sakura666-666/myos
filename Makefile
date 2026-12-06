@@ -168,6 +168,13 @@ $(BUILD)/wakecpu.elf $(BUILD)/wakeprobe.elf: $(TEST_ROOT)/guest/wakeup.c user/us
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) -Os -ffreestanding -fno-builtin -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none $(WAKE_FLAGS) -Wl,-T,user/user.ld -o $@ $<
 
+$(BUILD)/wakescan.elf: MIX_LD := user/memory.ld
+$(BUILD)/wakewrite.elf: MIX_LD := user/user.ld
+$(BUILD)/wakescan.elf: MIX_FLAGS := -DWAKE_SCAN
+$(BUILD)/wakewrite.elf: MIX_FLAGS := -DWAKE_WRITER
+$(BUILD)/wakescan.elf $(BUILD)/wakewrite.elf: $(TEST_ROOT)/guest/wakeup.c user/memory.ld user/user.ld Makefile | check-tools
+	$(KCC) $(ARCH_FLAGS) $(subst user/memory.ld,$(MIX_LD),$(MEMTEST_CFLAGS)) -fno-builtin -DWAKE_WORKER $(MIX_FLAGS) -o $@ $<
+
 USER_APPS += revision.elf wakecpu.elf wakeprobe.elf
 
 $(BUILD)/boot.tar: $(addprefix $(BUILD)/,$(USER_APPS)) Makefile
@@ -259,3 +266,7 @@ test-compare-all: build-compare-all
 .PHONY: test-recovery
 test-recovery: all
 	$(PYTHON) $(TEST_ROOT)/host/recovery.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf"
+
+.PHONY: test-wake-mixed
+test-wake-mixed: all $(BUILD)/wakescan.elf $(BUILD)/wakewrite.elf
+	$(PYTHON) $(TEST_ROOT)/host/wake_mixed.py --kernel $(BUILD)/kernel.elf --qemu "$(QEMU)" --rounds $(TEST_REPEAT) $(if $(WAKE_CSV),--csv "$(WAKE_CSV)")
