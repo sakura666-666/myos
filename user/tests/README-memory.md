@@ -183,6 +183,6 @@ CSV 是**逐轮逐指标**的完整统计，不是逐次分配、释放或缺页
 | `jump` | 跳到第 64 页，顺序读至第 111 页 | 上一阶段留下的邻页是否被使用或未用即淘汰 |
 | `reuse` | 第 111–104 页倒序读 16 遍 | 已热的 8 页是否仍引起交换读取 |
 
-终端按阶段并排列出两种策略的请求和字节，CSV 的 `transition_single`、`transition_batch` 保留逐轮数据。所有访问均校验零值。计数只含交换读；负载只读，未测写回性能。阶段结束时尚未归类的页单列为 `pending_at_end`。每次完整运行会在 CSV 旁生成 `*-phases.html`，可离线查看三阶段、两种策略各指标的跨轮中位数和范围。带观测的阶段用时用于定位，不能据此宣布普通运行的加速比。交互演示可依次运行 `memobserve memphase.elf` 和 `memobserve-single memphase.elf`。
+终端按阶段并排列出两种策略的请求和字节，CSV 的 `transition_single`、`transition_batch` 保留逐轮数据。所有访问均校验零值。计数只含交换读；负载只读，未测写回性能。阶段结束时尚未归类的页单列为 `pending_at_end`。跑完所有轮次后，终端自动打印「阶段切换跨轮汇总」。每个指标按连续扫描、跳到远区、八页热集重访分行，左边是纯 4 KiB，右边是允许 64 KiB 成组换入，格式均为中位数 [最小, 最大]。同一份汇总也会在 CSV 旁生成 `*-phases.html`，可离线查看三阶段、两种策略各指标的跨轮中位数和范围。带观测的阶段用时用于定位，不能据此宣布普通运行的加速比。交互演示可依次运行 `memobserve memphase.elf` 和 `memobserve-single memphase.elf`。
 
 [策略来宾源码](guest/mem_perf.c) · [策略宿主机驱动](host/mem_strategies.py)
