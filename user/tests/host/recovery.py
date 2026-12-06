@@ -79,6 +79,62 @@ def main():
             stream.write(b'\xff')
         boot(damaged, ('restore /draft', -22))
         assert contents(damaged, '/draft') == original
+        # Two independent paths share the generation sequence, including after reboot.
+        multi = root / 'multi.img'
+        with multi.open('xb') as stream:
+            stream.truncate(DISK_BYTES)
+        boot(multi, (edit, 1), (pin, 0), ('recoveras /draft /other', 0),
+             (edit, 2), (pin, 0), ('checkpoint /other', 0))
+        boot(multi, (edit, 3), ('restore /draft', 0), ('recoveras /draft /first', 0),
+             ('recoveras /other /second', 0))
+        assert contents(multi, '/draft') == sealed
+        assert contents(multi, '/first') == sealed
+        assert contents(multi, '/second') == original
+        boot(multi, ('checkpoint /other', 0))
+        boot(multi, ('restore /draft', -2), ('restore /other', 0))
+
+        # Find the file by name; the monitor can allocate other slots before /draft.
+        fixture = root / 'banks.img'
+        with fixture.open('xb') as stream:
+            stream.truncate(DISK_BYTES)
+        boot(fixture, (edit, 1), (edit, 2), (pin, 0), ('recoveras /draft /healthy', 0))
+        with fixture.open('rb') as stream:
+            raw = stream.read(96 * 512)
+        banks = [sec for sec in range(0, 96, 3)
+                 if raw[sec*512+24:sec*512+56].rstrip(b'\0') == b'/draft']
+        assert len(banks) == 2 and banks[0] // 6 == banks[1] // 6
+        older, newer = sorted(banks, key=lambda sec: struct.unpack_from('<Q', raw, sec*512+8)[0])
+        assert raw[(older+1)*512:(older+3)*512] == original
+        assert raw[(newer+1)*512:(newer+3)*512] == sealed
+
+        def damage(image, sector, field):
+            with image.open('r+b') as stream:
+                where = sector*512 + field
+                stream.seek(where)
+                value = stream.read(1)[0]
+                stream.seek(where)
+                stream.write(bytes([value ^ 0x80]))
+
+        for label, sector, field, expected in (
+                ('old-header', older, 0, sealed), ('new-header', newer, 0, original),
+                ('new-payload', newer, 512 + 17, original)):
+            image = root / (label + '.img')
+            shutil.copyfile(fixture, image)
+            damage(image, sector, field)
+            boot(image, (pin, 0), ('recoveras /draft /checked', 0))
+            assert contents(image, '/checked') == expected, label
+        broken = root / 'both-invalid.img'
+        shutil.copyfile(fixture, broken)
+        damage(broken, older, 0)
+        damage(broken, newer, 512 + 17)
+        with broken.open('rb') as stream:
+            stream.seek(min(banks)*512)
+            damaged_bytes = stream.read(6*512)
+        boot(broken, (pin, -22), ('checkpoint /healthy', 0))
+        with broken.open('rb') as stream:
+            stream.seek(min(banks)*512)
+            assert stream.read(6*512) == damaged_bytes
+    print('PASS: two paths, eviction order, ordinary bank header/payload fallback and both invalid')
     print('PASS: 1024-byte selective undo, conflict atomicity, restore-as, reboot, CRC fallback')
 
 

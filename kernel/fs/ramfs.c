@@ -16,25 +16,60 @@ struct vnode {
 static struct vnode nodes[16];
 
 /* Each fixed directory slot owns two banks. Publish metadata after payload. */
-struct record { u64 magic, generation, size; char path[32]; u8 padding[456]; };
+struct record {
+    u64 magic, generation, size;
+    char path[32];
+    u32 checksum_tag, crc;
+    u8 padding[448];
+};
+#define RECORD_CRC_TAG 0x31435243U
+static u32 crc_bytes(u32 crc, const u8 *data, usize length) {
+    while (length--) {
+        crc ^= *data++;
+        for (unsigned bit = 0; bit < 8; ++bit)
+            crc = (crc >> 1) ^ ((0U - (crc & 1U)) & 0xedb88320U);
+    }
+    return crc;
+}
+
+static u32 record_crc(const struct record *r, const u8 *data) {
+    u32 crc = crc_bytes(~0U, (const u8 *)r, __builtin_offsetof(struct record, crc));
+    return ~crc_bytes(crc, data, r->size);
+}
 _Static_assert(sizeof(struct record)==512,"disk record");
 #define FS_MAGIC 0x4541535446533031UL
-static bool mounted;
+static bool mounted, unreadable_slots;
 /* 从磁盘恢复文件槽。比较有效副本后，后续访问使用选定版本。 */
 int vfs_init(void) {
     if (mounted) return 0;
     memset(nodes,0,sizeof(nodes));
+    unreadable_slots = false;
     for (unsigned i=0;i<16;++i) {
+        bool occupied = false;
+        static const struct record empty;
         for (unsigned bank=0;bank<2;++bank) {
             struct record r;
             unsigned sector=i*6+bank*3;
             if (data_read(sector,&r)) return -K_EINVAL;
-            if (!r.magic) continue;
-            if (r.magic!=FS_MAGIC || r.size>1024 || r.path[0]!='/' || r.path[31]) return -K_EINVAL;
-            if (r.generation<=nodes[i].generation) continue;
-            struct vnode *n=&nodes[i];
-            if (data_read(sector+1,n->data) || data_read(sector+2,n->data+512)) return -K_EINVAL;
-            memcpy(n->path,r.path,32); n->size=r.size; n->generation=r.generation;
+            if (!memcmp(&r, &empty, sizeof(r))) continue;
+            occupied = true;
+            if (r.magic != FS_MAGIC || !r.generation || r.generation % 2 != bank ||
+                r.size > sizeof(nodes[i].data) || r.path[0] != '/' || r.path[31]) continue;
+            if (r.generation <= nodes[i].generation) continue;
+            bool legacy = !memcmp(&r.checksum_tag, &empty.checksum_tag,
+                                  sizeof(r) - __builtin_offsetof(struct record, checksum_tag));
+            if (!legacy && r.checksum_tag != RECORD_CRC_TAG) continue;
+            u8 data[sizeof(nodes[i].data)];
+            if (data_read(sector+1,data) || data_read(sector+2,data+512)) return -K_EINVAL;
+            if (!legacy && record_crc(&r, data) != r.crc) continue;
+            memcpy(nodes[i].data, data, sizeof(data));
+            memcpy(nodes[i].path,r.path,sizeof(r.path));
+            nodes[i].size=r.size;
+            nodes[i].generation=r.generation;
+        }
+        if (occupied && !nodes[i].generation) {
+            unreadable_slots = true;
+            printk("[fs] no valid bank for slot %u\n", i);
         }
     }
     mounted=true;
@@ -46,6 +81,9 @@ static int persist(struct vnode *slot,struct vnode *next) {
     u64 sector=(slot-nodes)*6+(gen%2)*3;
     struct record r={.magic=FS_MAGIC,.generation=gen,.size=next->size};
     memcpy(r.path,next->path,32);
+    if (!gen) return -K_EINVAL;
+    r.checksum_tag = RECORD_CRC_TAG;
+    r.crc = record_crc(&r, next->data);
     _Static_assert(sizeof(next->data) == 2 * 512, "two payload sectors per bank");
     if (data_write_pair(sector + 1, next->data) || block_write(sector, &r))
         return -K_EINVAL;
@@ -72,6 +110,8 @@ static int open_node(const char *path, struct vnode **result, bool create) {
         }
         if (!empty && !nodes[i].path[0]) empty = &nodes[i];
     }
+    /* An unknown name may belong to an unreadable slot. Preserve both banks. */
+    if (unreadable_slots) return -K_EINVAL;
     if (!create) return -K_ENOENT;
     if (!empty) return -K_ENOSPC;
     struct vnode created={0};
@@ -128,23 +168,15 @@ struct point {
     struct point_header header;
     u8 data[1024];
 };
-static u32 crc_bytes(u32 crc, const u8 *data, usize length) {
-    while (length--) {
-        crc ^= *data++;
-        for (unsigned bit = 0; bit < 8; ++bit)
-            crc = (crc >> 1) ^ ((0U - (crc & 1U)) & 0xedb88320U);
-    }
-    return crc;
-}
 static u32 point_crc(struct point *p) {
     u32 crc = crc_bytes(~0U, (const u8 *)&p->header, __builtin_offsetof(struct point_header, crc));
     return ~crc_bytes(crc, p->data, sizeof(p->data));
 }
 
 /* Read both seals. Device errors abort; an invalid seal cannot outrank a valid one. */
-static int read_point(struct point *best, struct point *older) {
+static int read_point(struct point *best, struct point *older, const char *path) {
     static const struct point_header empty;
-    bool occupied = false;
+    bool occupied = false, valid = false;
     best->header.generation = 0;
     if (older) older->header.generation = 0;
     for (unsigned bank = 0; bank < 2; ++bank) {
@@ -159,6 +191,8 @@ static int read_point(struct point *best, struct point *older) {
         if (data_read(sector + 1, candidate.data) ||
             data_read(sector + 2, candidate.data + 512)) return -K_EINVAL;
         if (point_crc(&candidate) != h->crc) continue;
+        valid = true;
+        if (path && strcmp(path, h->path)) continue;
         if (h->generation > best->header.generation) {
             if (older && best->header.generation) *older = *best;
             *best = candidate;
@@ -167,7 +201,7 @@ static int read_point(struct point *best, struct point *older) {
         }
     }
     if (best->header.generation) return 0;
-    return occupied ? -K_EINVAL : -K_ENOENT;
+    return occupied && !valid ? -K_EINVAL : -K_ENOENT;
 }
 
 int vfs_checkpoint(const char *path) {
@@ -175,7 +209,7 @@ int vfs_checkpoint(const char *path) {
     int rc = vfs_lookup(path, &node);
     if (rc) return rc;
     struct point p = {0};
-    rc = read_point(&p, NULL);
+    rc = read_point(&p, NULL, NULL);
     if (rc && rc != -K_ENOENT) return rc;
     u64 generation = p.header.generation + 1;
     if (!generation) return -K_EINVAL;
@@ -193,9 +227,8 @@ int vfs_checkpoint(const char *path) {
 /* With a destination, publish a new file in one commit. Never clobber an existing copy. */
 int vfs_recover(const char *source, const char *destination) {
     struct point p;
-    int rc = read_point(&p, NULL);
+    int rc = read_point(&p, NULL, source);
     if (rc) return rc;
-    if (strcmp(source, p.header.path)) return -K_ENOENT;
     const char *path = destination ? destination : source;
     struct vnode *slot;
     rc = vfs_lookup(path, &slot);
@@ -216,7 +249,7 @@ int vfs_recover(const char *source, const char *destination) {
 /* Remove one sealed edit, preserving disjoint later changes. Validate before publishing. */
 int vfs_unwrite(const char *path) {
     struct point before, after;
-    int rc = read_point(&after, &before);
+    int rc = read_point(&after, &before, path);
     if (rc) return rc;
     if (!before.header.generation || before.header.generation + 1 != after.header.generation ||
         strcmp(path, before.header.path) || strcmp(path, after.header.path)) return -K_ENOENT;
