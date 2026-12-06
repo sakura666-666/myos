@@ -45,6 +45,7 @@ struct file_handle {
     struct vnode *node;
     usize offset;
 };
+usize file_remaining(const struct file_handle *file);
 i64 file_read(struct file_handle *file, void *dst, usize len);
 i64 file_write(struct file_handle *file, const void *src, usize len);
 int vfs_list(void);

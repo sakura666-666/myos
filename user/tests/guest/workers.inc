@@ -16,40 +16,6 @@ user_worker:
     ecall
     ld t0, 0(sp)
     bne a0, t0, .Lfailed
-    li t0, 1
-    bne a0, t0, .Ldone
-    lla a0, .Lpath
-    li a7, 4          /* open or create */
-    ecall
-    mv s0, a0
-    mv a1, sp
-    li a2, 8
-    li a7, 1
-    ecall
-    li t0, 8
-    bne a0, t0, .Lfailed
-    mv a0, s0
-    li a7, 6          /* close */
-    ecall
-    bnez a0, .Lfailed
-    lla a0, .Lpath
-    li a7, 4
-    ecall
-    mv s0, a0
-    addi a1, sp, 8
-    li a2, 8
-    li a7, 5          /* read */
-    ecall
-    li t0, 8
-    bne a0, t0, .Lfailed
-    ld t0, 8(sp)
-    li t1, 1
-    bne t0, t1, .Lfailed
-    mv a0, s0
-    li a7, 6
-    ecall
-    bnez a0, .Lfailed
-.Ldone:
     ld a0, 0(sp)
     li a7, 2
     ecall
@@ -58,7 +24,6 @@ user_worker:
     li a0, -1
     li a7, 2
     ecall
-.Lpath: .asciz "/worker"
 .balign 4
 .globl user_sched_worker
 user_sched_worker:

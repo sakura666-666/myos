@@ -106,6 +106,10 @@ USER_APPS := diskhello.elf shell.elf memory.elf memseq.elf counter.elf $(COMPARE
 else
 MEMTEST_CFLAGS := -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 \
 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld
+$(BUILD)/eofprobe.elf $(BUILD)/readback.elf: $(TEST_ROOT)/guest/read_paging.c user/memory.ld Makefile | check-tools
+	$(KCC) $(ARCH_FLAGS) $(MEMTEST_CFLAGS) $(READ_FLAGS) -o $@ $<
+
+$(BUILD)/readback.elf: READ_FLAGS := -DREADBACK
 $(BUILD)/memory-full.elf: $(TEST_ROOT)/guest/memreg.c user/memory.ld Makefile | check-tools
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) $(MEMTEST_CFLAGS) -o $@ $<
@@ -161,7 +165,7 @@ $(addprefix $(BUILD)/,fscl1.elf fscl2.elf fscl4.elf fsclwork.elf): $(TEST_ROOT)/
 	$(KCC) $(ARCH_FLAGS) $(subst user/memory.ld,user/user.ld,$(MEMTEST_CFLAGS)) -fno-builtin -DFS_CLIENTS=$(FS_CLIENTS) -o $@ $<
 
 USER_APPS := diskhello.elf shell.elf memory.elf memseq.elf counter.elf \
-memory-full.elf memory-dirty.elf membhot.elf membadj.elf membskip.elf membsolo.elf membmix.elf membscan.elf $(notdir $(PROC_TARGETS)) $(notdir $(FS_TARGETS))
+memory-full.elf memory-dirty.elf eofprobe.elf readback.elf membhot.elf membadj.elf membskip.elf membsolo.elf membmix.elf membscan.elf $(notdir $(PROC_TARGETS)) $(notdir $(FS_TARGETS))
 endif
 $(BUILD)/wakecpu.elf: WAKE_FLAGS := -DWAKE_WORKER
 $(BUILD)/wakecpu.elf $(BUILD)/wakeprobe.elf: $(TEST_ROOT)/guest/wakeup.c user/user.ld Makefile | check-tools

@@ -21,6 +21,16 @@ def check_guest(text, marker):
     return ('来宾逐字校验通过；退出值 37。',)
 
 
+def check_read_paging(text, empty):
+    if text.splitlines().count('[run] result=37' if empty else '[memobserve] result=37') != 1:
+        raise ValueError(text)
+    if empty:
+        paging = re.search(r'\[paging\] faults=(\d+) page_ins=(\d+) dirty_outs=(\d+) swap_requests=(\d+)', text)
+        if not paging or any(map(int, paging.groups())):
+            raise ValueError(text)
+    return ('EOF 零换页' if empty else '短读后驱逐、重读内容正确',)
+
+
 def check_reclaim(text):
     lines = [line.strip() for line in text.splitlines()]
     if (lines.count(RECLAIM) != 1
@@ -51,6 +61,8 @@ def main():
     if not kernel.is_file() or not kernel.with_name('boot.tar').is_file():
         parser.error('找不到 kernel.elf 或 boot.tar，请先运行 make。')
     cases = (
+        ('空读', 'run eofprobe.elf', lambda text: check_read_paging(text, True)),
+        ('短读写脏与驱逐', 'memobserve readback.elf', lambda text: check_read_paging(text, False)),
         ('整页内容', 'memobserve memory-full.elf', lambda text: check_guest(text, FULL)),
         ('脏页二次改写', 'memobserve memory-dirty.elf', lambda text: check_guest(text, DIRTY)),
         ('进程退出回收', 'memreclaim', check_reclaim),

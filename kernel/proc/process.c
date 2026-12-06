@@ -22,7 +22,7 @@ static u8 *user_span(struct user_task *t,const u8 *text,uptr addr,bool writing,u
     if (base==USER_TEXT && !writing) return (u8 *)text+off;
     u8 *page=data_page(t,addr);
     if (!page) return NULL;
-    t->leaf[(addr>>12)&511] |= PTE_A | (writing ? PTE_D : 0);
+    t->leaf[(addr>>12)&511] |= PTE_A;
     usize left=t->data_size-(addr-USER_DATA_BASE);
     if (*available>left) *available=left;
     return page+off;
@@ -62,17 +62,31 @@ static i64 task_io(struct user_task *t,const u8 *text) {
         file=&t->files[fd-3];
         if (call==SYS_CLOSE) { *file=(struct file_handle){0}; return 0; }
     }
+    usize count = f->x[12];
+    if (call == SYS_READ && count) {
+        uptr addr = f->x[11];
+        /* Preserve invalid destination errors even when the file is empty. */
+        bool stack = (addr & ~(PAGE_SIZE - 1UL)) == USER_STACK;
+        if (!stack && (addr < USER_DATA_BASE || addr - USER_DATA_BASE >= t->data_size))
+            return -K_EINVAL;
+        usize remaining = file_remaining(file);
+        if (count > remaining) count = remaining;
+    }
     usize done=0;
-    while (done<f->x[12]) {
+    while (done<count) {
         usize n;
         u8 *ptr=user_span(t,text,f->x[11]+done,call==SYS_READ,&n);
         if (!ptr) return done ? (i64)done : -K_EINVAL;
-        if (n>f->x[12]-done) n=f->x[12]-done;
+        if (n>count-done) n=count-done;
         i64 rc=n;
         if (console) for (usize i=0;i<n;++i) console_putc(ptr[i]);
         else if (call==SYS_READ) rc=file_read(file,ptr,n);
         else rc=file_write(file,ptr,n);
         if (rc<0) return done ? (i64)done : rc;
+        uptr addr = f->x[11] + done;
+        if (call == SYS_READ && rc > 0 && addr >= USER_DATA_BASE &&
+            addr - USER_DATA_BASE < t->data_size)
+            t->leaf[(addr >> 12) & 511] |= PTE_D;
         done+=rc;
         if ((usize)rc<n) break;
     }

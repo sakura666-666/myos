@@ -234,9 +234,9 @@ static void run_data(void)
 static void run_data(void)
 {
     struct latency *s = &measured[0];
-    /* The boot scheduler self-test has already reserved /worker. */
-    long worker = call(SYS_OPEN_EXISTING, (word)"/worker", 0, 0);
-    if (worker < 0) fail("boot-worker", worker);
+    /* Reserve one fixture slot outside the timed 15-file benchmark. */
+    long worker = call(SYS_OPEN, (word)"/meta-fixture", 0, 0);
+    if (worker < 0) fail("meta-fixture", worker);
     close_file(worker);
     reset(s);
     for (unsigned i = 0; i < 15; ++i) {

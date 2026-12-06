@@ -121,10 +121,14 @@ static int open_node(const char *path, struct vnode **result, bool create) {
     return 0;
 }
 
+usize file_remaining(const struct file_handle *f) {
+    return f->offset < f->node->size ? f->node->size - f->offset : 0;
+}
+
 i64 file_read(struct file_handle *f, void *dst, usize len) {
     if (!f || !f->node) return -K_EBADF;
-    if (f->offset >= f->node->size) return 0;
-    usize left = f->node->size - f->offset;
+    usize left = file_remaining(f);
+    if (!left) return 0;
     if (len > left) len = left;
     memcpy(dst, f->node->data + f->offset, len);
     f->offset += len;

@@ -93,6 +93,24 @@ def main():
         boot(multi, ('checkpoint /other', 0))
         boot(multi, ('restore /draft', -2), ('restore /other', 0))
 
+        # Boot must preserve a user-owned /worker and tolerate its damaged slot.
+        worker_disk = root / 'worker.img'
+        with worker_disk.open('xb') as stream:
+            stream.truncate(DISK_BYTES)
+        boot(worker_disk, (edit, 1), (pin, 0), ('recoveras /draft /worker', 0))
+        boot(worker_disk, ('checkpoint /worker', 0))
+        assert contents(worker_disk, '/worker') == original
+        raw = worker_disk.read_bytes()[:96*512]
+        headers = [sec for sec in range(0, 96, 3)
+                   if raw[sec*512+24:sec*512+56].rstrip(b'\0') == b'/worker']
+        assert headers
+        first = min(headers) // 6 * 6
+        with worker_disk.open('r+b') as stream:
+            for sec in (first, first+3):
+                stream.seek(sec*512)
+                stream.write(b'BAD BANK')
+        boot(worker_disk, ('checkpoint /worker', -22), (pin, 0))
+
         # Find the file by name; the monitor can allocate other slots before /draft.
         fixture = root / 'banks.img'
         with fixture.open('xb') as stream:
