@@ -121,11 +121,13 @@ def show_pairs(results):
           f"用时差 {(mix['tick'] - solo['tick']) / 10:+.1f} μs。", flush=True)
 
 
-def write_transition_chart(path, samples):
+def report_transition(path, samples):
     """同一指标的三阶段、两策略共享刻度，保留中位数与范围。"""
     metrics = [('read_req', '交换读请求'), ('read_bytes', '读取字节'),
                ('useful', '首次使用的邻页'), ('wasted', '未用即淘汰'),
                ('pending_at_end', '期末待判定')]
+    print('\n阶段切换跨轮汇总 · 中位数 [最小, 最大]')
+    print('  每行从左到右：纯 4 KiB → 允许 64 KiB 成组换入')
     with path.open('x', encoding='utf-8') as report:
         report.write('<!doctype html><meta charset="utf-8"><html lang="zh-CN">'
                      '<title>换入策略阶段对照</title><style>body{font:16px sans-serif;'
@@ -137,13 +139,18 @@ def write_transition_chart(path, samples):
             limit = max(1, max(row[key] for rows in samples.values() for row in rows))
             report.write(f'<h2>{label}</h2><table><tr><th>阶段</th><th>纯 4 KiB</th>'
                          '<th>允许 64 KiB 成组换入</th></tr>')
+            print(f'  {label}')
             for phase in ('prefix', 'jump', 'reuse'):
                 report.write(f'<tr><th>{PHASE[phase]}</th>')
+                cells = []
                 for mode in ('single', 'batch'):
                     values = [row[key] for row in samples[mode] if row['phase'] == phase]
                     mid = median(values)
+                    value = f'{mid:g} [{min(values)}, {max(values)}]'
+                    cells.append(value)
                     report.write(f'<td><meter min="0" max="{limit}" value="{mid}"></meter> '
-                                 f'{mid:g} [{min(values)}, {max(values)}]</td>')
+                                 f'{value}</td>')
+                print(f'    {PHASE[phase]}：{cells[0]} → {cells[1]}')
                 report.write('</tr>')
             report.write('</table>')
         report.write('</html>')
@@ -196,7 +203,7 @@ def main():
                                                   if row['phase'] in ('cold_scan', 'measure', 'victim')))
                 show_pairs(results)
         chart = output.with_name(output.stem + '-phases.html')
-        write_transition_chart(chart, samples)
+        report_transition(chart, samples)
         print(f'阶段切换对照图：{chart}', flush=True)
     except (OSError, RuntimeError) as exc:
         print(f'[失败] {exc}', flush=True)
