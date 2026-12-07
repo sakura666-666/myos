@@ -280,3 +280,12 @@ test-recovery: all
 .PHONY: test-wake-mixed
 test-wake-mixed: all $(BUILD)/wakescan.elf $(BUILD)/wakewrite.elf
 	$(PYTHON) $(TEST_ROOT)/host/wake_mixed.py --kernel $(BUILD)/kernel.elf --qemu "$(QEMU)" --rounds $(TEST_REPEAT) $(if $(WAKE_CSV),--csv "$(WAKE_CSV)")
+
+# Independent capacity audit: copy the separately distributed script into tests/.
+FS_CAPACITY_MODE ?= quick
+FS_CAPACITY_SEED ?= 20261207
+.PHONY: test-fs-capacity
+test-fs-capacity:
+	@test -f tests/fs_capacity_check.py || { echo '缺少独立验收工具：请将 fs_capacity_check.py 放入 tests/ 后重试。'; exit 2; }
+	@$(MAKE) --no-print-directory "$(BUILD)/kernel.elf"
+	@$(PYTHON) -u tests/fs_capacity_check.py --mode "$(FS_CAPACITY_MODE)" --seed "$(FS_CAPACITY_SEED)" --cc "$(KCC)" --arch="$(ARCH_FLAGS)" --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf"
