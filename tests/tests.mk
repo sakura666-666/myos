@@ -109,7 +109,8 @@ $(addprefix $(BUILD)/,fscl1.elf fscl2.elf fscl4.elf fsclwork.elf): $(TEST_ROOT)/
 # 来宾代码段只有 4 KiB，所以按目录与文件拆成两个程序。
 FSOPS_CFLAGS := -Os -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 \
 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld
-FSOPS_APPS := fsdir.elf fsfile.elf fsseek.elf fshold.elf fsafter.elf fsfill.elf fsverify.elf
+FSOPS_APPS := fsdir.elf fsfile.elf fsseek.elf fshold.elf fsafter.elf fsfill.elf fsverify.elf \
+fsseed.elf fsdata.elf fspower.elf fspowercheck.elf fspage.elf fspagecheck.elf
 $(BUILD)/fsdir.elf: $(TEST_ROOT)/guest/fs_dir.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
@@ -129,6 +130,24 @@ $(BUILD)/fsfill.elf: $(TEST_ROOT)/guest/fs_fill.c user/memory.ld Makefile $(TEST
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
 $(BUILD)/fsverify.elf: $(TEST_ROOT)/guest/fs_verify.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+$(BUILD)/fsseed.elf: $(TEST_ROOT)/guest/fs_seed.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+$(BUILD)/fsdata.elf: $(TEST_ROOT)/guest/fs_data.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+$(BUILD)/fspower.elf: $(TEST_ROOT)/guest/fs_power.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+$(BUILD)/fspowercheck.elf: $(TEST_ROOT)/guest/fs_power_check.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+$(BUILD)/fspage.elf: $(TEST_ROOT)/guest/fs_page.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+$(BUILD)/fspagecheck.elf: $(TEST_ROOT)/guest/fs_page_check.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
 
@@ -179,6 +198,8 @@ status=0; \
 $(PYTHON) -u $(TEST_ROOT)/host/fs_bench.py $(TEST_ARGS) || status=1; \
 $(PYTHON) -u $(TEST_ROOT)/host/fs_clients.py $(TEST_ARGS) || status=1; \
 $(PYTHON) -u $(TEST_ROOT)/host/fs_ops.py $(TEST_ARGS) || status=1; \
+$(PYTHON) -u $(TEST_ROOT)/host/fs_robust.py $(TEST_ARGS) || status=1; \
+$(PYTHON) -u $(TEST_ROOT)/host/fs_power.py $(TEST_ARGS) || status=1; \
 test "$$status" -eq 0
 endef
 
@@ -220,6 +241,12 @@ test-fs: all
 
 test-fsops: all
 	$(PYTHON) -u $(TEST_ROOT)/host/fs_ops.py $(TEST_ARGS)
+
+test-fs-robust: all
+	$(PYTHON) -u $(TEST_ROOT)/host/fs_robust.py $(TEST_ARGS)
+
+test-fs-power: all
+	$(PYTHON) -u $(TEST_ROOT)/host/fs_power.py $(TEST_ARGS)
 
 test-mem: all
 	@$(run_memory_tests)

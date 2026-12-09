@@ -204,6 +204,22 @@ make test-fsops                                          # 只跑第二步文件
 
 分别冷启动 QEMU 测试 **1、2、4 个并发客户端子进程**。各子进程操作各自独立的小文件，同步等待共同起始时刻后，在同一个 **0.5 秒**来宾时钟窗口内循环执行「7 次 64 B 读 + 1 次 64 B 写」（每次完整经历打开、读写、关闭）。仅统计窗口截止前完整收尾的批次，测量期间严禁串口输出。CSV 中 `record=task` 汇报各 PID 完成批次数与起跑滞后 `start_lag_us`，`record=total` 汇报同窗口总吞吐，`record=scale` 汇报相对同轮单进程的扩展倍数（在单核上共享同一颗 CPU 时，总吞吐持平或小幅波动属正常调度表现）。
 
+### 5.5 挂载策略与掉电恢复（`fs_robust.py` / `fs_power.py` → `make test-fs-robust` / `make test-fs-power`）
+
+**挂载策略**（`fs_robust.py`，来宾 `fs_seed.c`、`fs_data.c`）：直接改临时镜像的超级块扇区来构造四种盘面。
+
+| 构造方式 | 期望 |
+| --- | --- |
+| 全新 16 MiB 空镜像 | 两个超级块扇区全零 → 自动格式化，写入 `/data` 成功 |
+| 翻转第 0 份超级块的几何字段 | 仍挂载（用第 1 份），`/data` 逐字节读回正确 |
+| 两份超级块的几何字段都翻转 | 打印 `mount refused: superblock damaged …`，调用返回 `-EINVAL`，文件系统区 `sha256` 前后一致 |
+| 两份超级块都改成 `version=2` 并重算 CRC | 打印 `unsupported on-disk version 2 … no migration`，拒绝挂载且不改盘 |
+
+**掉电与并发**（`fs_power.py`）：
+
+1. **中途 kill**：来宾先写 2 MiB 的 `/keep` 并 close，再开始写 `/torn`；宿主看到 `[power] keep closed` 后等 1.5 s **直接 `kill` QEMU（不发 halt）**。重启后 `/keep` 逐字节校验通过，并继续新建 512 KiB 的 `/after` 写入读回。
+2. **大文件 + 换页并发**：来宾 `spawn memseq.elf` 制造缺页/换页，父进程同时写完并读回 4 MiB 的 `/concurrent`；正常关机重启后由 `fs_page_check.elf` 逐字节校验。一次运行实测 `swap_requests=590`、成组 12 次。
+
 ---
 
 ## 六、VirtIO 磁盘块设备性能专项（阶段 `[6/6]`，`make test-disk`）

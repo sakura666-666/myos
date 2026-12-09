@@ -412,8 +412,8 @@ static void geometry(u64 capacity) {
     if (fs_blocks > FS_BLOCK_MAX) fs_blocks = FS_BLOCK_MAX;
 }
 
-static int read_super(unsigned copy, struct superblock *super) {
-    if (data_read(FS_BASE + copy, super)) return -K_EINVAL;
+/* 判定一个超级块副本是否可用于挂载：魔数/版本/CRC/几何都要对上。 */
+static int super_check(const struct superblock *super) {
     if (super->magic != FS_SB_MAGIC || super->version != FS_VERSION) return -K_ENOENT;
     if (super->crc != super_crc(super)) return -K_EINVAL;
     if (super->block_count != fs_blocks || super->inode_count != fs_inodes ||
@@ -422,7 +422,14 @@ static int read_super(unsigned copy, struct superblock *super) {
     return 0;
 }
 
-/* 空盘或旧格式盘：写两份超级块并把 inode 区清零，避免旧版本残留被误读。 */
+/* 只有整个扇区全零才算"全新空盘"；非零但没有可用超级块属于损坏或旧格式。 */
+static bool sector_is_zero(const u8 *sector) {
+    for (unsigned i = 0; i < 512; ++i)
+        if (sector[i]) return false;
+    return true;
+}
+
+/* 空盘：写两份超级块并把 inode 区清零，避免残留被误读。只在确认全零后调用。 */
 static int format(void) {
     struct superblock current = {
         .magic = FS_SB_MAGIC,
@@ -508,24 +515,71 @@ static int load_inodes(void) {
     return 0;
 }
 
+/* 挂载状态：0 未尝试、1 已挂载、2 已拒绝。拒绝后所有文件系统调用直接失败，
+ * 不再重试、更不会写盘——"挂载失败"绝不等于"可以格式化"。 */
+enum { FS_MOUNT_ATTEMPT = 0, FS_MOUNT_DONE = 1, FS_MOUNT_REFUSED = 2 };
+static u8 mount_state;
+
+/* 拒绝挂载时给出可区分的原因：设备读错 / 旧格式版本 / 元数据损坏。 */
+static void report_refusal(const struct superblock *a, const struct superblock *b) {
+    unsigned version = 0;
+    if (a->magic == FS_SB_MAGIC) version = a->version;
+    else if (b->magic == FS_SB_MAGIC) version = b->version;
+    if (version && version != FS_VERSION)
+        printk("[fs] mount refused: unsupported on-disk version %u (expected %u), no migration\n",
+               version, FS_VERSION);
+    else
+        printk("[fs] mount refused: superblock damaged or geometry mismatch, disk untouched\n");
+}
+
 int vfs_init(void) {
     if (mounted) return 0;
+    if (mount_state == FS_MOUNT_REFUSED) return -K_EINVAL;
     u64 capacity = data_capacity();
-    if (!capacity) return -K_EINVAL;
+    if (!capacity) {
+        mount_state = FS_MOUNT_REFUSED;
+        return -K_EINVAL;
+    }
     geometry(capacity);
-    if (fs_blocks < 32 || fs_inodes < 64) return -K_EINVAL;
-    struct superblock newer, older;
-    int a = read_super(0, &newer);
-    int b = read_super(1, &older);
-    if (a && b && format()) return -K_EINVAL;
-    if (load_inodes()) return -K_EINVAL;
+    if (fs_blocks < 32 || fs_inodes < 64) {
+        mount_state = FS_MOUNT_REFUSED;
+        return -K_EINVAL;
+    }
+    u8 raw_a[512], raw_b[512];
+    if (data_read(FS_BASE, raw_a) || data_read(FS_BASE + 1, raw_b)) {
+        printk("[fs] mount refused: device read error, disk untouched\n");
+        mount_state = FS_MOUNT_REFUSED;
+        return -K_EINVAL;
+    }
+    struct superblock a, b;
+    memcpy(&a, raw_a, sizeof(a));
+    memcpy(&b, raw_b, sizeof(b));
+    if (sector_is_zero(raw_a) && sector_is_zero(raw_b)) {
+        /* 全新空盘：唯一允许自动格式化的情形。 */
+        if (format()) {
+            mount_state = FS_MOUNT_REFUSED;
+            return -K_EINVAL;
+        }
+    } else if (super_check(&a) && super_check(&b)) {
+        report_refusal(&a, &b);
+        mount_state = FS_MOUNT_REFUSED;
+        return -K_EINVAL;
+    }
+    if (load_inodes()) {
+        mount_state = FS_MOUNT_REFUSED;
+        return -K_EINVAL;
+    }
     if (!(nodes[0].flags & FS_FLAG_USED) || !(nodes[0].flags & FS_FLAG_DIR)) {
         struct vnode root;
         memset(&root, 0, sizeof(root));
         root.flags = FS_FLAG_USED | FS_FLAG_DIR;
         root.parent = FS_ROOT_PARENT;
-        if (publish(&nodes[0], &root)) return -K_EINVAL;
+        if (publish(&nodes[0], &root)) {
+            mount_state = FS_MOUNT_REFUSED;
+            return -K_EINVAL;
+        }
     }
+    mount_state = FS_MOUNT_DONE;
     mounted = true;
     return 0;
 }
