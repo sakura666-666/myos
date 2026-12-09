@@ -38,8 +38,8 @@ def main():
             print(f'[失败] {message}', flush=True)
 
     # 1) 目录与文件 ABI：多级目录、列目录、改名/跨目录移动、删除、seek、追加、截断、独占。
-    outputs = boot(['run fsdir.elf', 'run fsfile.elf', 'run fsseek.elf'])
-    directory, file_ops, seek_ops = outputs
+    outputs = boot(['run fsdir.elf', 'run fsfile.elf', 'run fsseek.elf', 'run fschunk.elf'])
+    directory, file_ops, seek_ops, chunk_ops = outputs
     check('[fsdir] done' in directory, 'fsdir 未跑到结尾')
     check('[fsdir] FAIL' not in directory, 'fsdir 内部断言失败')
     check('[run] result=37' in directory, 'fsdir 退出码不是 37')
@@ -51,8 +51,11 @@ def main():
     check('[fsseek] done' in seek_ops, 'fsseek 未跑到结尾')
     check('[fsseek] FAIL' not in seek_ops, 'fsseek 内部断言失败')
     check('[run] result=37' in seek_ops, 'fsseek 退出码不是 37')
+    check('[chunk] 1 MiB written in 512 B steps and verified' in chunk_ops,
+          '512 B 步长写 1 MiB 失败（文件被打散或容量不足）')
+    check('[run] result=37' in chunk_ops, 'fschunk 退出码不是 37')
     if not failures:
-        print('[通过] 多级目录、列目录、改名/跨目录移动、删除、seek/空洞、追加/截断、独占创建、双句柄偏移', flush=True)
+        print('[通过] 多级目录、列目录、改名/跨目录移动、删除、seek/空洞、追加/截断、独占创建、双句柄偏移、512 B 步长大文件', flush=True)
 
     # 2) 进程退出未 close：句柄自动关闭 + unlink 延迟回收。
     outputs = boot(['run fshold.elf', 'run fsafter.elf'])

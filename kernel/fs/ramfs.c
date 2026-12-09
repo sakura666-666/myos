@@ -798,6 +798,14 @@ i64 file_read(struct file_handle *f, void *dst, usize len) {
     return (i64)done;
 }
 
+/* 新块尽量紧跟在逻辑上前一块之后：顺序追加只产生一个 extent，不会因为
+ * 写时复制的换块而把文件打散成 56 段上限。 */
+static u32 prefer_contiguous(const struct vnode *node, u32 logical) {
+    if (!logical) return 0;
+    u32 previous = map_block(node, logical - 1);
+    return previous && previous + 1 < fs_blocks ? previous + 1 : 0;
+}
+
 i64 file_write(struct file_handle *f, const void *src, usize len) {
     if (!f || !f->node || !(f->node->flags & FS_FLAG_USED) ||
         (f->node->flags & FS_FLAG_DIR)) return -K_EBADF;
@@ -807,8 +815,16 @@ i64 file_write(struct file_handle *f, const void *src, usize len) {
     if ((u64)f->offset + len > 0xffffffffUL) return -K_ENOSPC;
     u32 first = (u32)(f->offset / FS_BLOCK_BYTES);
     u32 last = (u32)((f->offset + len - 1) / FS_BLOCK_BYTES);
-    /* 每个被触及的块都要落在一个新块上（写时复制或填空洞）。 */
-    u32 needed = last + 1 - first;
+    /* 整次写都在已发布尺寸之外时是追加：块里没有已发布的字节，可以就地写，
+     * 顺序小块写因此不会每写几十字节就换一次物理块。 */
+    bool appending = f->offset >= node->size;
+    u32 needed = 0;
+    if (appending) {
+        for (u32 lb = first; lb <= last; ++lb)
+            if (!map_block(node, lb)) ++needed;
+    } else {
+        needed = last + 1 - first; /* 覆盖：每个被触及的块都要复制到新块 */
+    }
     if (needed > fs_free) return -K_ENOSPC;
     struct vnode next = *node;
     u32 replaced[FS_RETIRED_MAX];
@@ -821,24 +837,41 @@ i64 file_write(struct file_handle *f, const void *src, usize len) {
         usize chunk = FS_BLOCK_BYTES - within;
         if (chunk > len - done) chunk = len - done;
         const u8 *source = in + done;
-        u32 previous = map_block(&next, logical);
+        u32 existing = map_block(&next, logical);
+        if (appending && existing) {
+            /* 追加进已分配块：写入区间全部 ≥ 已发布 size，任何一代元数据都不引用这些字节。 */
+            if (block_write_chunk(existing, within, source, chunk, false)) break;
+            done += chunk;
+            continue;
+        }
+        if (appending) {
+            i64 block = alloc_block(prefer_contiguous(&next, logical));
+            if (block < 0) break;
+            if (block_write_chunk((u32)block, within, source, chunk, true) ||
+                place_block(&next, logical, (u32)block)) {
+                free_block((u32)block);
+                break;
+            }
+            done += chunk;
+            continue;
+        }
+        /* 覆盖已发布数据：写时复制到新块，旧块留给可回退的上一代。 */
         bool whole = within == 0 && chunk == FS_BLOCK_BYTES;
-        if (previous && !whole) {
-            /* 部分改写：先把旧块整块读进中转页，再复制到新块。 */
-            const u8 *old = cache_fetch(previous);
+        if (existing && !whole) {
+            const u8 *old = cache_fetch(existing);
             if (!old) break;
             memcpy(page_io, old, FS_BLOCK_BYTES);
         }
-        i64 block = alloc_block(previous ? previous + 1 : 0);
+        i64 block = alloc_block(prefer_contiguous(&next, logical));
         if (block < 0) break;
         u8 *buffer = cache_take((u32)block); /* 新块先整块清零 */
-        if (previous && !whole) memcpy(buffer, page_io, FS_BLOCK_BYTES);
+        if (existing && !whole) memcpy(buffer, page_io, FS_BLOCK_BYTES);
         memcpy(buffer + within, source, chunk);
         if (cache_flush((u32)block) || place_block(&next, logical, (u32)block)) {
             free_block((u32)block);
             break;
         }
-        if (previous && replaced_count < FS_RETIRED_MAX) replaced[replaced_count++] = previous;
+        if (existing && replaced_count < FS_RETIRED_MAX) replaced[replaced_count++] = existing;
         done += chunk;
     }
     if (!done) return -K_ENOSPC;

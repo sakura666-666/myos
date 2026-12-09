@@ -109,7 +109,7 @@ $(addprefix $(BUILD)/,fscl1.elf fscl2.elf fscl4.elf fsclwork.elf): $(TEST_ROOT)/
 # 来宾代码段只有 4 KiB，所以按目录与文件拆成两个程序。
 FSOPS_CFLAGS := -Os -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 \
 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld
-FSOPS_APPS := fsdir.elf fsfile.elf fsseek.elf fshold.elf fsafter.elf fsfill.elf fsverify.elf \
+FSOPS_APPS := fsdir.elf fsfile.elf fsseek.elf fschunk.elf fshold.elf fsafter.elf fsfill.elf fsverify.elf \
 fsseed.elf fsdata.elf fspower.elf fspowercheck.elf fspage.elf fspagecheck.elf
 $(BUILD)/fsdir.elf: $(TEST_ROOT)/guest/fs_dir.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
 	@mkdir -p $(BUILD)
@@ -118,6 +118,9 @@ $(BUILD)/fsfile.elf: $(TEST_ROOT)/guest/fs_file.c user/memory.ld Makefile $(TEST
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
 $(BUILD)/fsseek.elf: $(TEST_ROOT)/guest/fs_seek.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+$(BUILD)/fschunk.elf: $(TEST_ROOT)/guest/fs_chunk.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
 $(BUILD)/fshold.elf: $(TEST_ROOT)/guest/fs_hold.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
@@ -266,8 +269,12 @@ test-compare-all: build-compare-all
 # Independent capacity audit: copy the separately distributed script into tests/.
 FS_CAPACITY_MODE ?= quick
 FS_CAPACITY_SEED ?= 20261207
-FS_CAPACITY_ABI ?=
+# 独立验收工具：显式告知扩展 ABI 的编号与句柄上限，避免它只能"枚举识别"。
+FS_CAPACITY_ABI ?= MKDIR=21 DIRLIST=22 RENAME=23 UNLINK=24 SEEK=25 APPEND=26 TRUNC=27 EXCL=28
+FS_CAPACITY_FD_LIMIT ?= 16
+FS_CAPACITY_REGRESSIONS ?= 0
 test-fs-capacity:
 	@test -f $(TEST_ROOT)/fs_capacity_check.py || { echo '缺少独立验收工具：请将 fs_capacity_check.py 放入 tests/ 后重试。'; exit 2; }
 	@$(MAKE) --no-print-directory "$(BUILD)/kernel.elf"
-	@$(PYTHON) -u $(TEST_ROOT)/fs_capacity_check.py --mode "$(FS_CAPACITY_MODE)" --seed "$(FS_CAPACITY_SEED)" --cc "$(KCC)" --arch="$(ARCH_FLAGS)" --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf" $(if $(strip $(FS_CAPACITY_ABI)),--abi "$(FS_CAPACITY_ABI)")
+	@FS_CAPACITY_FD_LIMIT="$(FS_CAPACITY_FD_LIMIT)" FS_CAPACITY_REGRESSIONS="$(FS_CAPACITY_REGRESSIONS)" \
+	  $(PYTHON) -u $(TEST_ROOT)/fs_capacity_check.py --mode "$(FS_CAPACITY_MODE)" --seed "$(FS_CAPACITY_SEED)" --cc "$(KCC)" --arch="$(ARCH_FLAGS)" --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf" $(if $(strip $(FS_CAPACITY_ABI)),--abi "$(FS_CAPACITY_ABI)")
