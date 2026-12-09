@@ -1,6 +1,6 @@
 # EastOS 测试与基准实验手册
 
-本手册按开发者实际执行测试、下钻单模块瓶颈、解读逐轮 CSV 以及开展跨分支 A/B 对照的顺序组织，统一覆盖 EastOS 的功能回归、边界正确性检验、四大子系统性能专项与多版本横向比较工具。
+本手册按开发者实际执行测试、下钻单模块瓶颈、解读终端统计汇总以及开展跨分支 A/B 对照的顺序组织，统一覆盖 EastOS 的功能回归、边界正确性检验、四大子系统性能专项与多版本横向比较工具。三版本最新对照结果另见 **[`benchmark/README.md`](../benchmark/README.md)**。
 
 ---
 
@@ -15,7 +15,7 @@
 - [五、文件系统性能与本地并发专项（阶段 `[5/6]`，`make test-fs`）](#五文件系统性能与本地并发专项阶段-56make-test-fs)
 - [六、VirtIO 磁盘块设备性能专项（阶段 `[6/6]`，`make test-disk`）](#六virtio-磁盘块设备性能专项阶段-66make-test-disk)
 - [七、跨分支／多版本同负载横向对照（`make test-compare-all`）](#七跨分支多版本同负载横向对照make-test-compare-all)
-- [八、统一统计口径、CSV 防呆规则、排错清单与扩充规范](#八统一统计口径csv-防呆规则排错清单与扩充规范)
+- [八、统一统计口径、排错清单与扩充规范](#八统一统计口径排错清单与扩充规范)
 
 ---
 
@@ -26,7 +26,7 @@
 测试代码与内核生产逻辑严格解耦，按运行位置划分为四部分：
 
 - [`tests/guest/`](guest/)：在 EastOS 来宾环境中执行的测试负载源码。绝大多数编译为独立用户态 ELF 并打入只读启动归档 `build/boot.tar`；`workers.inc` 为内嵌自检工作例程，由 `user/hello.S` 包含。
-- [`tests/host/`](host/)：在 Linux 宿主机上运行的 Python 3 测试驱动（公共会话层为 [`host/qemu_session.py`](host/qemu_session.py)）。负责创建一次性临时磁盘、拉起 QEMU、通过串口发送监视器命令、校验输出与不变量，并在确认正常关机后落盘刷新 CSV。测试构建与 `make test*` 编排规则独立定义在 [`tests/tests.mk`](tests.mk)。
+- [`tests/host/`](host/)：在 Linux 宿主机上运行的 Python 3 测试驱动（公共会话层为 [`host/qemu_session.py`](host/qemu_session.py)，采用后台读取线程兼容 Linux/Windows）。负责创建一次性临时磁盘、拉起 QEMU、通过串口发送监视器命令、校验输出与不变量，并在终端实时输出逐轮与跨轮中位数汇总。测试构建与 `make test*` 编排规则独立定义在 [`tests/tests.mk`](tests.mk)。
 - [`kernel/debug/selftest.c`](../kernel/debug/selftest.c)：开机启动期或监视器 `test` 命令触发的内核态快速自检（物理页分配复用、用户陷入与抢占轮转；已与用户磁盘存储解耦，不占用文件系统槽位）。
 - 历史 benchmark 归档目录已清理，且所有 `tests/host/*.py` 驱动仅在终端实时输出逐轮与跨轮汇总，不再自动向磁盘生成 CSV/HTML benchmark 文件。
 
@@ -36,7 +36,7 @@
 
 - **虚拟机配置**：`qemu-system-riscv64 -machine virt -m 128M -smp 1 -bios none -display none -serial stdio -monitor none -no-reboot`，来宾硬件时钟频率为 **10 MHz（`1 tick = 0.1 μs`）**。
 - **状态完全隔离**：**每一个独立测试用例都会重新冷启动一次 QEMU**。启动卷 `build/boot.tar` 以 `readonly=on` 挂载；可写数据盘由宿主机在临时目录新建空白镜像（常规测试为 **16 MiB**，裸盘专项为带专用签名的 **64 MiB**，均启用 `format=raw,cache=writethrough`），**绝不读写日常 `make run` 使用的 `build/east-data.img`，更不接触宿主机真实块设备**。
-- **先校验后收录**：只有当来宾退出码（通常约定 `37` 为通过）、回读数据内容、资源账目不变量以及 QEMU `halt` 零退出码全部校验通过时，当前样本才会计入统计并立即写入 CSV；若中途某用例失败，此前已完成用例的 CSV 行仍然保留。
+- **先校验后收录**：只有当来宾退出码（通常约定 `37` 为通过）、回读数据内容、资源账目不变量以及 QEMU `halt` 零退出码全部校验通过时，当前样本才会计入终端汇总统计；任何环节失败立即以非零码报错中止该用例。
 
 ### 1.3 常用测试命令速查（按日常开发流排序）
 
@@ -47,7 +47,7 @@
 | **1. 环境核对** | `sh tests/check-env.sh` 或 `make check-tools` | 只读检查交叉编译器、QEMU、Make、Python 3 与可选 `gdb-multiarch`，不改动系统环境 |
 | **2. 快速全套冒烟回归** | `make test TEST_REPEAT=2` | 跑通全部 `[1/6]`–`[6/6]` 六大阶段（性能套件缩为 2 轮），仅终端输出汇总，不生成 CSV/HTML 文件 |
 | **3. 标准全套测试** | `make test`（默认 `TEST_REPEAT=5`） | 完整执行功能回归、5 项内存边界回归及四大性能专项（每项 5 轮），全部通过才输出 `[全套通过]` |
-| **4. 功能专项单跑** | `make test-explain`<br/>`make test-recovery` | 单独验证程序装载 `explain` 计数解释，或跨重启 3 KiB 恢复区 `checkpoint`/`unwrite`/损坏回退 |
+| **4. 功能与文件系统专项单跑** | `make test-explain`<br/>`make test-recovery`<br/>`make test-fsops`<br/>`make test-fs-robust`<br/>`make test-fs-power` | 单独验证程序装载 `explain`、3 KiB 跨重启恢复区、第 2 关多级目录/文件 ABI、第 3 关挂载防破坏，或 `SIGKILL` 掉电与换页并发 |
 | **5. 子系统性能单跑** | `make test-sched TEST_REPEAT=5`<br/>`make test-mem TEST_REPEAT=5`<br/>`make test-fs TEST_REPEAT=5`<br/>`make test-disk TEST_REPEAT=5` | 仅运行对应子系统的性能专项并在终端输出逐轮与跨轮汇总（注：`make test-mem` 不含阶段 `[2/6]` 的五项内存正确性回归） |
 | **6. 混合干扰唤醒专项** | `make test-wake-mixed TEST_REPEAT=6` | 测量同一周期睡眠任务在 CPU、换页扫描、小文件写三种后台负载 6 种排列下的唤醒延迟分布 |
 | **7. 跨版本通用对比** | `make test-compare-all TEST_REPEAT=5` | 在隔离目录 `build-compare/` 编译并运行支持 `main`/`try1`/`try2` 横向比较的通用负载 |
@@ -75,7 +75,7 @@
    - 先执行 `run sctiny.elf` 冲刷单条目目录缓存（且确认普通 `run` 不打印 `[explain]`），随后依次对 `diskhello.elf`（冷启动 → 热命中）、`missing.elf`（扫完整个归档返回 `-2`）、`diskhello.elf`（未命中缓存被失败查询保持或重扫校验）及两次 `counter.elf` 执行 `explain`。
    - 断言缓存命中时 `headers_read == 0`、未命中时 `headers_read > 0`，装载成功时 `sectors_read > 0` 且 `counter.elf` 返回值真实从 `1` 递增到 `2`。
 3. **跨重启文件恢复与损坏回退（[`host/recovery.py`](host/recovery.py)，单跑 `make test-recovery`）**
-   - 配合用户程序 [`user/revision.S`](../user/revision.S) 在多张派生临时盘上反复开机、关机，并由宿主机直接按磁盘物理结构解码扇区 `0..95` 的双 Bank 记录，逐字节核对全部 1,024 B：
+   - 配合用户程序 [`user/revision.S`](../user/revision.S) 在多张派生临时盘上反复开机、关机，并由宿主机直接按新格式磁盘结构解码超级块（扇区 `16512..16513`）→ inode 双 Bank → extent → 4 KiB 数据块，逐字节核对全部 1,024 B：
      - `checkpoint /draft` 前后的三次递增修改（建立 1,024 B 初值 → 修改偏移 `17` 与 `770` → 修改偏移 `513`）；
      - 重启后 `unwrite /draft` 精确撤回偏移 `17`、`770` 并保留偏移 `513`，且再次 `unwrite` 幂等返回 `0`；
      - 在冲突镜像上先把偏移 `770` 改为第三种值，验证 `unwrite` 返回 `-11`（`-K_EAGAIN`）且偏移 `17` 未被半途改写；
@@ -107,7 +107,7 @@ python3 tests/host/sched_bench.py --repeat 2              # 仅跑同批 CPU / �
 python3 tests/host/proc_bench.py --case lifecycle --repeat 1  # 仅跑单组进程专项（lifecycle|pressure|yield|steady）
 ```
 
-每轮由两部分组成：`sched_bench.py` 启动 2 次 QEMU（`cpu` 与 `blocking`）；`proc_bench.py` 启动 4 次 QEMU（奇数轮正序、偶数轮倒序），默认 5 轮共 **30 次独立 QEMU 启动**，逐轮明细写入 `build/proc-bench-<UTC时间戳>.csv`。
+每轮由两部分组成：`sched_bench.py` 启动 2 次 QEMU（`cpu` 与 `blocking`）；`proc_bench.py` 启动 4 次 QEMU（奇数轮正序、偶数轮倒序），默认 5 轮共 **30 次独立 QEMU 启动**，逐轮与跨轮中位数摘要直接输出至终端。
 
 ### 3.2 问题导向选型指南
 
@@ -128,10 +128,10 @@ python3 tests/host/proc_bench.py --case lifecycle --repeat 1  # 仅跑单组进�
 
 **补充：周期睡眠唤醒与后台干扰专项**
 
-- **单内核多后台干扰测试**：`make test-wake-mixed TEST_REPEAT=6`（可选 `WAKE_CSV=路径`）运行 [`host/wake_mixed.py`](host/wake_mixed.py)。前台 `wakeprobe.elf` 连续测量 20 次 `sleep(1 ms)` 往返时间减 1 ms 的额外唤醒延迟，4 个后台子进程共享 2 秒来宾服务窗口，自动轮换 **CPU 循环（`wakecpu.elf`）、64 页换页扫描（`wakescan.elf`）、64 B 小文件同步覆盖写（`wakewrite.elf`）** 三种后台的全部 6 种排列顺序，汇报每轮 P95（20 个样本升序第 19 个）、最大值、后台完成量与交换请求数。
+- **单内核多后台干扰测试**：`make test-wake-mixed TEST_REPEAT=6` 运行 [`host/wake_mixed.py`](host/wake_mixed.py)。前台 `wakeprobe.elf` 连续测量 20 次 `sleep(1 ms)` 往返时间减 1 ms 的额外唤醒延迟，4 个后台子进程共享 2 秒来宾服务窗口，自动轮换 **CPU 循环（`wakecpu.elf`）、64 页换页扫描（`wakescan.elf`）、64 B 小文件同步覆盖写（`wakewrite.elf`）** 三种后台的全部 6 种排列顺序，在终端汇报每轮 P95（20 个样本升序第 19 个）、最大值、后台完成量与交换请求数。
 - **双内核调度器 A/B 对照**：需要对比两个历史提交的调度器时，在确保两者共用字节一致的 `boot.tar` 后运行：
   ```sh
-  python3 tests/host/wakeup.py --rr <旧内核.elf> --candidate <新内核.elf> --rounds 6 --csv build/wakeup-ab.csv
+  python3 tests/host/wakeup.py --rr <旧内核.elf> --candidate <新内核.elf> --rounds 6
   ```
 
 ---
@@ -142,19 +142,19 @@ python3 tests/host/proc_bench.py --case lifecycle --repeat 1  # 仅跑单组进�
 
 ### 4.1 基础性能微基准（[`host/mem_bench.py`](host/mem_bench.py)）
 
-可单跑某一用例：`python3 tests/host/mem_bench.py --case <alloc|mixed|sequential> --repeat 1`（可选 `--csv`）。五轮在奇数轮按 `alloc → mixed → sequential`、偶数轮按 `sequential → mixed → alloc` 交替执行，结果写入 `build/mem-bench-<UTC时间戳>.csv`（5 轮共 `5 × (9 + 2 + 2) = 65` 行数据）：
+可单跑某一用例：`python3 tests/host/mem_bench.py --case <alloc|mixed|sequential> --repeat 1`。五轮在奇数轮按 `alloc → mixed → sequential`、偶数轮按 `sequential → mixed → alloc` 交替执行，终端逐轮汇报详细统计并在末尾输出跨轮中位数：
 
 - **用例 A：物理页分配与释放（`alloc`）**：记录本次启动初始空闲页数 `B`，依次建立 `0%`、`25%`、`50%`、`75%` 四档水位（额外持有 `floor(B × p / 100)` 页）。每档执行 `16 批 × 16 页` 申请与归还（各 256 个样本，含内核原有的页清零与释放填充），另采集 256 次连续读时钟差值 `clock` 作为计时分辨率参照（未从分配延迟中硬扣）。结束时断言全部压力页归还、空闲页严格等于 `B`。
 - **用例 B：多进程混合访问（`mixed`，`memory.elf`）**：父子共 3 个进程各访问 64 个数据页（256 KiB，为每进程 32 页/128 KiB 驻留预算的 2 倍）。PID 1、PID 2 顺序访问，PID 3 按 `(i × 17) mod 64` 跨页步进访问，写完主动睡眠后按原序逐页校验进程私有数据并返回 `37`。
 - **用例 C：单进程大工作集顺序访问（`sequential`，`memseq.elf`）**：单进程对 192 个 4 KiB 页（768 KiB，驻留预算的 6 倍）顺序写一遍再完整顺序读回校验两遍（共 192 次写触碰 + 384 次读触碰）。
-- **缺页与 CSV 读数注意**：
+- **缺页读数注意**：
   - `handle_data_fault` 按本次缺页处理期间 `swap_requests` 是否增加，将样本归入 `with_swap`（发生交换 I/O）或 `no_swap`（未发生交换 I/O）；计时从内核数据缺页处理函数入口到返回，不含装载或 QEMU 启动。
   - `peak_pages` 报告单个进程可换页数据段的最高实际驻留页数（必须 `<= 32`）。
-  - **防呆提醒**：CSV 中每个缺页用例都会固定输出 `no_swap` 和 `with_swap` 两行，两行会重复携带用例级总字段 `faults`、`peak_pages`；**汇总总缺页数时请对两行的 `samples` 求和，切勿把两行的 `faults` 再加一遍**；`samples=0` 表示该类未触发，微秒列留空，不读作 `0 μs`。
+  - 汇总总缺页数时按 `no_swap` 与 `with_swap` 两类样本数相加；某类样本为 0 表示未触发，不读作 `0 μs`。
 
 ### 4.2 换页策略、稳态满槽与三阶段切换对照（[`host/mem_strategies.py`](host/mem_strategies.py)）
 
-直接运行：`python3 tests/host/mem_strategies.py --repeat 5`。所有观测快照先记录在内核 `MEM_OBSERVE_EVENTS` 内存数组中，负载全部退出后才输出串口，避免串口打印污染阶段计时。结果写入 `build/mem-strategies-<UTC时间戳>.csv`（每轮 24 行、5 轮 120 行），并在同目录生成离线可视化图表 `build/mem-strategies-<UTC时间戳>-phases.html`。
+直接运行：`python3 tests/host/mem_strategies.py --repeat 5`。所有观测快照先记录在内核 `MEM_OBSERVE_EVENTS` 内存数组中，负载全部退出后才输出串口，避免串口打印污染阶段计时；所有结果直接在终端汇总展示，不向磁盘写入 CSV/HTML。
 
 每轮包含 11 次独立 QEMU 启动，覆盖五类策略验证：
 
@@ -167,7 +167,7 @@ python3 tests/host/proc_bench.py --case lifecycle --repeat 1  # 仅跑单组进�
 4. **稳态满槽冷干净页回收对照（`steady_single` vs `steady_batch`，`memsteady.elf`，2 次启动）**：先访问 32 页填满进程全部 32 个驻留槽，再依次测量 96 页稳态纯顺扫（`steady_scan`）与 80 页顺扫加 8 页热集交错重访（`steady_mix`），直接核验满槽状态下 `read_page_group` 仅挑选 `!(PTE_A | PTE_D)` 冷干净槽回收的成组次数与零热集伤害。
 5. **多进程驻留隔离（`solo` vs `mixed`，2 次启动）**：同一热进程循环访问 8 个预热页 64 遍（每遍后短暂睡眠），对比其单独运行与伴随另一反复扫描 128 页的子进程同跑时的缺页增量与窗口用时，验证每进程独立 32 页驻留预算的防干扰效果。
 
-**字段口径**：CSV 中 `prefetched`、`useful`（首次观察到 `PTE_A` 置位）、`wasted`（直至被淘汰也未置 `PTE_A`）以及成组与回退细分计数 `groups`、`already_mapped`、`insufficient_slots`、`block_unavailable` 均为**本阶段增量**；`pending_at_end` 为**阶段结束时刻仍驻留但尚未被访问的快照数**。因预读页可跨阶段存活，切勿用单行的 `useful / prefetched` 直接算命中率。跑完所有轮次后，终端自动输出双策略三阶段中位数 `[最小, 最大]` 并排汇总表；日常交互也可在 `eastos>` 中依次输入 `memobserve-single memphase.elf`、`memobserve memphase.elf`、`memobserve-single memsteady.elf`、`memobserve memsteady.elf` 现场查看。
+**字段口径**：终端汇报中的 `prefetched`、`useful`（首次观察到 `PTE_A` 置位）、`wasted`（直至被淘汰也未置 `PTE_A`）以及成组与回退细分计数 `groups`、`already_mapped`、`insufficient_slots`、`block_unavailable` 均为**本阶段增量**；`pending_at_end` 为**阶段结束时刻仍驻留但尚未被访问的快照数**。因预读页可跨阶段存活，切勿用单行的 `useful / prefetched` 直接算命中率。跑完所有轮次后，终端自动输出双策略三阶段中位数 `[最小, 最大]` 并排汇总表；日常交互也可在 `eastos>` 中依次输入 `memobserve-single memphase.elf`、`memobserve memphase.elf`、`memobserve-single memsteady.elf`、`memobserve memsteady.elf` 现场查看。
 
 ---
 
@@ -182,27 +182,29 @@ python3 tests/host/fs_clients.py --repeat 1              # 单跑 1 / 2 / 4 进�
 make test-fsops                                          # 只跑第二步文件系统 ABI 自测
 ```
 
-**测量边界说明**：当前主线采用按需分配的平面根目录文件系统（**容量跟随设备可用空间：16 MiB 盘 7 MiB、256 MiB 盘 245 MiB、3 GiB 盘 3061 MiB；文件数据按 4 KiB 块按需增长**）。
+**测量边界说明**：当前主线采用按需分配的**多级目录树文件系统**（**容量跟随设备可用空间：16 MiB 盘 7 MiB、256 MiB 盘 245 MiB、3 GiB 盘 3061 MiB；文件数据按 4 KiB 块按需增长**）。
 - **读取（热读）**命中固定 1 MiB（256 行 × 4 KiB）写穿块缓存时直接从缓存拷贝字节，测量的是系统调用与内存拷贝开销，不是物理磁盘读带宽；块缓存未命中才会向数据盘发起 1 次 4 KiB 整页读；
 - **写入与创建**每次先在写穿缓存中改好 4 KiB 块并整块提交（1 次 `data_transfer_page`），再把 inode 发布到非活动 Bank（1 次带 CRC32 的 512 B `block_write`）；改写已有块会先做一次写时复制（复制旧块到新块），把旧块留给可回退的上一代。报告中的带宽以用户态成功读写的**逻辑字节**为分子——例如一次 64 B 覆写同样触发整套 4 KiB 块 + 元数据同步落盘，其 MB/s 自然远低于 4 KiB 整块写，而逻辑 IOPS 相近，这是同步块提交结构的真实特征。
 
-### 5.2 基础用例（`fs_bench.py` → `build/fs-bench-<UTC时间戳>.csv`，5 轮 260 行）
+### 5.2 基础用例（`fs_bench.py`）
 
-1. **顺序整文件与小块随机选文件 I/O（`io`）**：预建 8 个带版本编码的 1 KiB 文件。依次测量：`seq/write`（循环写 1,024 次 1 KiB）、`seq/read`（循环读 1,024 次 1 KiB，每次读前先故意污染接收缓冲区再逐字节核对）、`small/read` 与 `small/write`（固定种子伪随机挑选 8 个文件之一，各执行 1,024 次文件头部 64 B 读或覆写校验）。
+1. **顺序整文件与小块随机选文件 I/O（`io`）**：预建 8 个带版本编码的 1 KiB 文件。依次测量：`seq/write`（循环写 1,024 次 1 KiB）、`seq/read`（循环读 1,024 次 1 KiB，每次读前先故意污染接收缓冲区再逐字节核对）、`small/read` 与 `small/write`（固定种子伪随机挑选 8 个文件之一，各执行 1,024 次文件头部 64 B 读或覆写校验），并在末尾验证 64 KiB 单文件顺序写入与逐字节读回。
 2. **目录元数据（`meta`）**：在计时外先创建 `/meta-fixture` 预占 1 个目录槽；随后计时测量其余 **15 个文件槽的连续创建**（`meta/create`；计时后继续在同一目录创建 16 个文件并逐个回查，证明容量按盘增长而非写死 16 槽）、**2,048 次已有文件随机命中打开并关闭**（`meta/open`），以及 **2,048 次不存在文件名查找返回 `-K_ENOENT`**（`meta/miss`）。注意：单轮创建仅 15 个样本，只读最小/均值/最大，不据此解读 P99.9。
-3. **八窗口持续混合负载（`mixed`）**：在 8 个文件上连续运行 `mix01 .. mix08` 八个窗口，每窗 1,024 次操作（严格 75% 读 / 25% 写，64 B 与 1 KiB 各半），写入递增文件版本号、读取实时校验对应版本。CSV 同时给出每个窗口的端到端速率（`record=mixed_total`）和八窗直方图合并总览 `phase=mixall`（每类读 3,072 样本、每类写 1,024 样本，足以支撑 P99.9 区间定位；**切勿将 `mixall` 与 `mix01..mix08` 重复累加**）。
+3. **八窗口持续混合负载（`mixed`）**：在 8 个文件上连续运行 `mix01 .. mix08` 八个窗口，每窗 1,024 次操作（严格 75% 读 / 25% 写，64 B 与 1 KiB 各半），写入递增文件版本号、读取实时校验对应版本。终端同时给出每个窗口的端到端速率和八窗直方图合并总览 `mixall`（每类读 3,072 样本、每类写 1,024 样本，足以支撑 P99.9 区间定位；**切勿将 `mixall` 与 `mix01..mix08` 重复累加**）。
+
+### 5.3 单核本地多进程并发（`fs_clients.py`）
+
+分别冷启动 QEMU 测试 **1、2、4 个并发客户端子进程**。各子进程操作各自独立的小文件，同步等待共同起始时刻后，在同一个 **0.5 秒**来宾时钟窗口内循环执行「7 次 64 B 读 + 1 次 64 B 写」（每次完整经历打开、读写、关闭）。仅统计窗口截止前完整收尾的批次，测量期间严禁串口输出。终端依次汇报各 PID 的读写次数、吞吐与起跑滞后、同窗口总吞吐，以及相对同轮单进程的扩展倍数（在单核上共享同一颗 CPU 时，总吞吐持平或小幅波动属正常调度表现）。
 
 ### 5.4 文件系统 ABI 自测（`fs_ops.py` → `make test-fsops`）
 
-按第二步要求逐项验证（来宾程序 `guest/fs_dir.c`、`fs_file.c`、`fs_seek.c`、`fs_hold.c`、`fs_after.c`、`fs_fill.c`、`fs_verify.c`）：
+按第 2 关要求逐项验证（来宾程序 `guest/fs_dir.c`、`fs_file.c`、`fs_seek.c`、`fs_chunk.c`、`fs_hold.c`、`fs_after.c`、`fs_fill.c`、`fs_verify.c`）：
 
 1. **目录与改名**（`fs_dir.elf`）：多级 `mkdir`、`EEXIST`/`ENOENT`/`ENOTDIR`/`EISDIR`、列目录输出、同目录改名、把整个子目录移到别处、把文件移进另一目录、非空目录 `unlink` 返回 `-ENOTEMPTY`、目录移进自身子树返回 `-EINVAL`、删除根返回 `-EINVAL`；
 2. **文件操作**（`fs_file.elf`）：独占创建 `-EEXIST`、`O_TRUNC` 后读到 0 字节、`O_APPEND` 即使先 `seek(0)` 也写到文件尾、两个独立句柄偏移互不影响、`SEEK_SET/CUR/END` 返回值与负偏移/非法 `whence`/超 4 GiB 的 `-EINVAL`；
-3. **空洞与旧块**（`fs_seek.elf`）：`seek` 到 8192 再写 4 B，读回 8196 B 中前 8192 B 必须全 0；先写满 0xAA 再 `unlink`，新建文件 `seek` 到 4096 写 4 B，空洞区间不得读出旧块内容；打开中的文件 `unlink` 后名字立即消失、旧句柄仍能读完，关闭后 `fd` 失效返回 `-EBADF`；
+3. **空洞、旧块与小块顺序追加**（`fs_seek.elf`、`fs_chunk.elf`）：`seek` 到 8192 再写 4 B，读回 8196 B 中前 8192 B 必须全 0；先写满 0xAA 再 `unlink`，新建文件 `seek` 到 4096 写 4 B，空洞区间不得读出旧块内容；打开中的文件 `unlink` 后名字立即消失、旧句柄仍能读完，关闭后 `fd` 失效返回 `-EBADF`；`fs_chunk.elf` 另验证 512 B 步长顺序写大文件不会打散 56 段 extent 上限；
 4. **退出自动回收**（`fshold.elf` + `fsafter.elf`）：前者写 5 MiB 后 `unlink` 且**不 close** 就退出；后者再写 4 MiB 并读回校验，若退出路径没有关闭句柄就会 `-ENOSPC`；
 5. **满盘删除再写 + 跨重启**（`fsfill.elf` + `fsverify.elf`）：写满 16 MiB 镜像得到 1911 块（7,827,456 B），`unlink` 后重新写 3 MiB 与 marker，重启后逐字节校验。
-
-分别冷启动 QEMU 测试 **1、2、4 个并发客户端子进程**。各子进程操作各自独立的小文件，同步等待共同起始时刻后，在同一个 **0.5 秒**来宾时钟窗口内循环执行「7 次 64 B 读 + 1 次 64 B 写」（每次完整经历打开、读写、关闭）。仅统计窗口截止前完整收尾的批次，测量期间严禁串口输出。CSV 中 `record=task` 汇报各 PID 完成批次数与起跑滞后 `start_lag_us`，`record=total` 汇报同窗口总吞吐，`record=scale` 汇报相对同轮单进程的扩展倍数（在单核上共享同一颗 CPU 时，总吞吐持平或小幅波动属正常调度表现）。
 
 ### 5.5 挂载策略与掉电恢复（`fs_robust.py` / `fs_power.py` → `make test-fs-robust` / `make test-fs-power`）
 
@@ -240,12 +242,12 @@ python3 tests/host/disk_bench.py --case soak --repeat 1  # 可选：同一镜像
 3. 所有裸盘读写被硬件边界检查锁定在后半盘扇区 **`[65536, 131072)`（32–64 MiB）**，低地址处的文件系统区、恢复区与交换区物理不可达。
 4. 用例结束立即关闭内核测试开关并在宿主机校核关机后清理临时镜像。
 
-### 6.2 负载组织与 CSV 读法（`build/disk-bench-<UTC时间戳>.csv`，5 轮 180 行）
+### 6.2 负载组织与统计口径（`disk_bench.py`）
 
 - **`seq`（64 KiB 顺序读写）**：对 32 MiB 测试区的 512 个 64 KiB 块连续顺写再顺读逐字校验，**用不同数据版本重复两遍**（防止误读旧残留通过），每方向各 1,024 次请求、64 MiB。
 - **`rand4` / `rand8`（4 KiB / 8 KiB 随机读写）**：用固定种子置换选出 1,024 个不重复对齐块位置，按同一乱序先写后读并逐字校验（每方向各搬运 4 MiB 或 8 MiB）。
 - **`mixed`（4 KiB 八窗口 75/25 混合）**与可选 **`soak`（40 秒持续混合）**：预填充 32 MiB 版本基线（不计入耗时）后，连续运行 `mix01 .. mix08` 八个窗口（`mixed` 每窗固定 768 读 + 256 写；`soak` 每窗至少跑满 5 秒来宾时钟）。每次写递增该 4 KiB 块版本号，每次读实时核对确切版本；**八窗结束后还在计时外把所有被写过的块逐一重读复核最新版本**。
-- **区分两类速率分母**：CSV 中 `record=request` 以该方向所有请求的驱动调用耗时之和为分母；`record=window` 以包含数据填充、校验与循环开销的整个阶段墙钟为分母。读紧跟在写之后执行，可能受宿主机操作系统页缓存加速，**不可将其表述为物理冷盘介质读延迟**。
+- **区分两类速率分母**：终端汇报分别区分“请求计时累计”（以该方向所有请求的驱动调用耗时之和为分母）与“完整阶段”（以包含数据填充、校验与循环开销的整个阶段墙钟为分母）。读紧跟在写之后执行，可能受宿主机操作系统页缓存加速，**不可将其表述为物理冷盘介质读延迟**。
 
 ---
 
@@ -273,12 +275,11 @@ make -C "$run/opt"  build-compare-all
 python3 "$run/opt/tests/host/compare_all.py" --repeat 6 \
   --area process --area filesystem \
   --target prev="$run/prev/build-compare/kernel.elf" \
-  --target opt="$run/opt/build-compare/kernel.elf" \
-  --csv "$run/rounds.csv"
+  --target opt="$run/opt/build-compare/kernel.elf"
 ```
 
 - `--target <标签>=<kernel.elf路径>` 支持标签 `main`、`try1`、`prev`、`opt`、`try2`；`--area` 可选 `memory`、`process`、`filesystem`、`disk`（省略则四项全跑）。
-- 启动前驱动自动计算并核对所有目标目录内同名来宾 ELF 的 **SHA-256 哈希完全一致**；每轮自动轮转各版本的出场顺序，偶数轮反转用例顺序，结果保存至 `--csv` 或 `build-compare/all-compare-<UTC时间戳>.csv`（筛选 `kind=summary` 行即可直接横向比对各版核心指标）。
+- 启动前驱动自动计算并核对所有目标目录内同名来宾 ELF 的 **SHA-256 哈希完全一致**；每轮自动轮转各版本的出场顺序，偶数轮反转用例顺序，测试结束直接在终端按子系统输出各版中位数对比表（不写入 CSV 文件）。
 - **横向归因边界**：
   - `memory` 公共负载（2 页热驻、12 页顺序与乱序）在 `main`（3 槽）、`try1`（32 槽）、`try2`（默认 3 槽）上的驻留预算不同，跨分支差异包含驻留预算差异，评估同预算下 64 KiB 成组换入请使用第四节的 `mem_strategies.py`；
   - `filesystem` 公共负载取三版最大公约数（4 文件 1 KiB 读写、8 文件创建与查找、64 B / 1 KiB 75% 读混合），不测试 `try2` 独有的 64 KiB 文件或子目录；
@@ -286,13 +287,12 @@ python3 "$run/opt/tests/host/compare_all.py" --repeat 6 \
 
 ---
 
-## 八、统一统计口径、CSV 防呆规则、排错清单与扩充规范
+## 八、统一统计口径、排错清单与扩充规范
 
 ### 8.1 时钟换算与对数桶最近秩百分位（P99 / P99.9）
 
 - **时间单位**：所有内核与用户态探针均读取 RISC-V `rdtime`（10 MHz），`1 tick = 0.1 μs`，`10,000 ticks = 1 ms`。跨轮汇总优先使用原始 `ticks` 与样本数 `n`，或对各轮指标取**中位数 `[最小值, 最大值]`**。
-- **P99 / P99.9 闭区间报告**：进程、文件系统与裸盘专项在内核或来宾侧采用按 2 倍扩张的对数直方图桶（`[0]`、`[1]`、`[2,3]`、`[4,7]` … ticks）统计延迟，避免在受限内存中保存成千上万个逐请求时间戳。宿主机按最近秩（如 `n - floor(n/100)` 或 `ceil(0.99 * n)`）定位所在桶，并用实测 `min_ticks` / `max_ticks` 收窄上下界，输出形如 `[102.4, 204.7] μs` 的**真实闭区间**，绝不取桶中点伪装精确值。当样本数 `< 100`（对 P99）或 `< 1,000`（对 P99.9）时，最近秩退化为最大值，终端显式标注“样本不足”，CSV 对应 `p999_enough=0`；**严禁将各轮的 P99 区间再做算术平均**。
-- **CSV 写入安全**：所有 `--csv` 参数均拒绝覆盖已存在的文件；每跑完一个 QEMU 用例并校验关机后立即追加并 `flush`，方便保留异常现场。
+- **P99 / P99.9 闭区间报告**：进程、文件系统与裸盘专项在内核或来宾侧采用按 2 倍扩张的对数直方图桶（`[0]`、`[1]`、`[2,3]`、`[4,7]` … ticks）统计延迟，避免在受限内存中保存成千上万个逐请求时间戳。宿主机按最近秩（如 `n - floor(n/100)` 或 `ceil(0.99 * n)`）定位所在桶，并用实测 `min_ticks` / `max_ticks` 收窄上下界，输出形如 `[102.4, 204.7] μs` 的**真实闭区间**，绝不取桶中点伪装精确值。当样本数 `< 100`（对 P99）或 `< 1,000`（对 P99.9）时，最近秩退化为最大值，终端显式标注“样本不足”；**严禁将各轮的 P99 区间再做算术平均**。
 
 ### 8.2 高频异常现象与排查顺序
 
@@ -307,5 +307,5 @@ python3 "$run/opt/tests/host/compare_all.py" --repeat 6 \
 ### 8.3 扩充新测试用例规范
 
 1. **先定断言与错误码**：新功能或边界回归需先明确输入条件、预期返回值（或精确内核错误码）及资源账目闭环（空闲页、任务槽、磁盘字节），功能正确性与性能基准分开立项。
-2. **来宾与宿主机分离**：在 `tests/guest/` 编写零外部依赖（`-ffreestanding -nostdlib`）的来宾程序，在 [`tests/tests.mk`](tests.mk) 注册构建并加入 `TEST_USER_APPS`（随 `USER_APPS` 打入 `boot.tar`）；在 `tests/host/` 复用 `qemu_session.py` 驱动串口交互与校验，测量窗口内避免串口打印。
-3. **接入总入口**：确认单脚本在全新临时盘上可稳定重复通过后，再接入 [`tests/tests.mk`](tests.mk)（由根 [`Makefile`](../Makefile) 自动引入）的 `test` 或对应 `test-*` 目标，并在本手册更新用例口径与 CSV 字段说明。
+2. **来宾与宿主机分离**：在 `tests/guest/` 编写零外部依赖（`-ffreestanding -nostdlib`）的来宾程序，在 [`tests/tests.mk`](tests.mk) 注册构建并加入 `USER_APPS`（打入 `boot.tar`）；在 `tests/host/` 复用 `qemu_session.py` 驱动串口交互与校验，测量窗口内避免串口打印。
+3. **接入总入口**：确认单脚本在全新临时盘上可稳定重复通过后，再接入 [`tests/tests.mk`](tests.mk)（由根 [`Makefile`](../Makefile) 自动引入）的 `test` 或对应 `test-*` 目标，并在本手册更新用例口径与终端输出说明。

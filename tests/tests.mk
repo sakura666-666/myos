@@ -19,6 +19,9 @@ $(BUILD)/memory.elf $(BUILD)/memseq.elf: $(TEST_ROOT)/guest/memory.c user/memory
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) $(MEMORY_FLAGS) -O2 -ffreestanding -msmall-data-limit=0 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld -o $@ $<
 
+MEMTEST_CFLAGS := -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 \
+-fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld
+
 ifeq ($(COMPARE_RAW),1)
 COMPARE_CASES := cmpseq cmprand cmpfs cmphot
 COMPARE_PROCS := proccommon procmini procyield proccpu
@@ -44,8 +47,6 @@ $(BUILD)/cmpfsext.elf: $(COMPARE_ROOT)/guest/cmp_fs_ext.c user/memory.ld Makefil
 
 USER_APPS := diskhello.elf shell.elf memory.elf memseq.elf counter.elf $(COMPARE_APPS)
 else
-MEMTEST_CFLAGS := -O2 -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 \
--fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld
 $(BUILD)/eofprobe.elf $(BUILD)/readback.elf: $(TEST_ROOT)/guest/read_paging.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) $(MEMTEST_CFLAGS) $(READ_FLAGS) -o $@ $<
