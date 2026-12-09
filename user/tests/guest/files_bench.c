@@ -208,6 +208,27 @@ static void run_data(void)
 {
     struct latency *s = &measured[0];
     setup(8);
+    /* 单文件容量不再是 1 KiB：写 64 KiB 再逐字节读回校验。 */
+    {
+        long fd = open_file(SYS_OPEN, 90, 0);
+        if (fd < 0) fail("capacity-create", fd);
+        for (unsigned block = 0; block < 64; ++block) {
+            for (unsigned i = 0; i < FILE_BYTES; ++i) payload[i] = pattern(90, block, i);
+            long rc = call(SYS_WRITE, (word)fd, (word)payload, FILE_BYTES);
+            if (rc != (long)FILE_BYTES) fail("capacity-write", rc);
+        }
+        close_file(fd);
+        fd = open_file(SYS_OPEN_EXISTING, 90, 0);
+        if (fd < 0) fail("capacity-reopen", fd);
+        for (unsigned block = 0; block < 64; ++block) {
+            long rc = call(SYS_READ, (word)fd, (word)payload, FILE_BYTES);
+            if (rc != (long)FILE_BYTES) fail("capacity-read", rc);
+            for (unsigned i = 0; i < FILE_BYTES; ++i)
+                if (payload[i] != pattern(90, block, i))
+                    fail("capacity-content", block * FILE_BYTES + i);
+        }
+        close_file(fd);
+    }
     reset(s);
     for (unsigned i = 0; i < 1024; ++i) transfer(i % 8, FILE_BYTES, 2, 1, s);
     report("seq", "write", s);
@@ -246,8 +267,15 @@ static void run_data(void)
         if (fd < 0) fail("meta-create", fd);
         close_file(fd);
     }
-    long extra = open_file(SYS_OPEN, 15, 0);
-    if (extra != -ENOSPC) fail("directory-capacity", extra);
+    /* 目录不再是 16 个固定槽：继续创建更多文件，确认按容量按需增长。 */
+    for (unsigned id = 48; id < 64; ++id) {
+        long fd = open_file(SYS_OPEN, id, 0);
+        if (fd < 0) fail("directory-growth", fd);
+        close_file(fd);
+    }
+    long reopen = open_file(SYS_OPEN_EXISTING, 63, 0);
+    if (reopen < 0) fail("directory-reopen", reopen);
+    close_file(reopen);
     report("meta", "create", s);
     reset(s);
     unsigned random = 0x8ecaac31U;

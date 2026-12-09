@@ -38,6 +38,7 @@ int swap_read_block(u64 sector, void *base);
 int swap_transfer_page(u64 sector, void *page, bool write);
 int block_write(u64 sector, const void *buffer);
 int data_write_pair(u64 sector, const void *buffer);
+u64 data_capacity(void);
 
 /* TODO：inode、目录、路径查找、文件描述符及磁盘文件系统。 */
 struct vnode;
