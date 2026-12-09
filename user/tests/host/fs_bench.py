@@ -177,7 +177,7 @@ def main():
     path = args.csv or kernel.parent / f'fs-bench-{stamp}.csv'
     opened = False
     series = {}
-    print('文件系统专项：单核、根目录 16 槽、单文件最多 1 KiB；读是热内存路径，写包括同步写盘。')
+    print('文件系统专项：单核、根目录按容量按需增长、文件按 1 KiB 块按需分配；读走块缓存，写包括同步写盘。')
     print('IOPS 是来宾用户层文件读写次数／秒，不是物理设备请求数。MB/s 使用十进制。', flush=True)
     try:
         with path.open('x', encoding='utf-8-sig', newline='') as stream:

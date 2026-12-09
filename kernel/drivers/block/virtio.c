@@ -110,6 +110,14 @@ int block_write(u64 sector, const void *buf) {
     dev=&devices[1]; return transfer(sector,(void *)buf,true,512);
 }
 
+/* 文件系统按数据盘实际容量按需分配，而不是写死容量。 */
+u64 data_capacity(void) {
+    dev = &devices[1];
+    if (dev->failed) return 0;
+    if (!dev->regs && attach()) return 0;
+    return dev->capacity;
+}
+
 /* 一次完成两个相邻数据扇区，调用者可在成功后单独提交元数据。 */
 int data_write_pair(u64 sector, const void *buffer) {
     dev = &devices[1];
