@@ -108,24 +108,18 @@ static int persist(struct vnode *slot,struct vnode *next) {
 /* ---------------- 动态文件区：4 KiB 块、inode、位图 ---------------- */
 
 #define DYN_DATA 16512UL
-#define DYN_META_SECTORS 520
-#define DYN_SUPER_OFF 0
-#define DYN_IBITMAP_OFF 1
-#define DYN_BBITMAP_OFF 2
-#define DYN_BBITMAP_SECTORS 64
-#define DYN_ITABLE_OFF 66
-#define DYN_ITABLE_SECTORS 384
-#define DYN_DTABLE_OFF 450
-#define DYN_DTABLE_SECTORS 64
-#define DYN_INODES 1024
+#define DYN_ITABLE_SECTORS 256
+#define DYN_DTABLE_SECTORS 48
+#define DYN_META_FIXED (2 + DYN_ITABLE_SECTORS + DYN_DTABLE_SECTORS)
+#define DYN_INODES 768
 #define DYN_BLOCKS_MAX 262144
 #define DYN_PTRS 1024
 #define DYN_MAGIC 0x4541535446533035UL
 
 struct dyn_super {
     u64 magic;
-    u32 version, block_size, data_start, data_blocks, inode_count, meta_start;
-    u8 padding[512 - 32];
+    u32 version, block_size, data_start, data_blocks, inode_count, meta_start, bitmap_sectors;
+    u8 padding[512 - 36];
 };
 _Static_assert(sizeof(struct dyn_super) == 512, "dynamic superblock");
 
@@ -135,9 +129,9 @@ struct dinode {
     u32 ind1, ind2;
     u16 flags;
     u16 reserved;
-    u8 padding[48];
+    u8 padding[16];
 };
-_Static_assert(sizeof(struct dinode) == 192, "dynamic inode");
+_Static_assert(sizeof(struct dinode) == 160, "dynamic inode");
 
 struct dentry {
     char name[28];
@@ -158,11 +152,14 @@ static bool dyn_mounted;
 static u32 dyn_data_blocks;
 static u64 dyn_data_start;
 static u64 dyn_meta;
+static u32 dyn_bs;
 static u32 dyn_hint;
 
 static u64 dyn_sector(u32 block) {
     return dyn_data_start + (u64)block * (PAGE_SIZE / 512);
 }
+static u64 dyn_itable(void) { return dyn_meta + 2 + dyn_bs; }
+static u64 dyn_dtable(void) { return dyn_itable() + DYN_ITABLE_SECTORS; }
 
 static bool bit_test(const u8 *map, u32 bit) {
     return (map[bit / 8] & (1U << (bit % 8))) != 0;
@@ -174,33 +171,31 @@ static void bit_clear(u8 *map, u32 bit) {
     map[bit / 8] &= (u8)~(1U << (bit % 8));
 }
 
+/* 8 个 160 B inode 压成 3 个 512 B 扇区，每个扇区 3 项。 */
 static int dyn_sync_inode(u16 ino) {
-    u8 buf[1536];
-    u32 base = (ino / 8) * 8;
-    u32 sector = dyn_meta + DYN_ITABLE_OFF + (ino / 8) * 3;
-    memcpy(buf, &dinodes[base], sizeof(buf));
-    for (unsigned i = 0; i < 3; ++i)
-        if (block_write(sector + i, buf + i * 512)) return -K_EINVAL;
-    return 0;
+    u8 buf[512] = {0};
+    u32 base = (ino / 3) * 3;
+    memcpy(buf, &dinodes[base], 3 * sizeof(struct dinode));
+    return block_write(dyn_itable() + ino / 3, buf);
 }
 static int dyn_sync_dentry(u32 slot) {
     u8 buf[512];
     u32 base = (slot / 16) * 16;
     memcpy(buf, &dentries[base], sizeof(buf));
-    return block_write(dyn_meta + DYN_DTABLE_OFF + slot / 16, buf);
+    return block_write(dyn_dtable() + slot / 16, buf);
 }
 static int dyn_sync_ibitmap(void) {
-    return block_write(dyn_meta + DYN_IBITMAP_OFF, inode_bitmap);
+    return block_write(dyn_meta + 1, inode_bitmap);
 }
 static int dyn_sync_bbitmap(u32 block) {
-    return block_write(dyn_meta + DYN_BBITMAP_OFF + block / 4096,
+    return block_write(dyn_meta + 2 + block / 4096,
                        block_bitmap + (block / 4096) * 512);
 }
 
-static int dyn_format(u32 blocks) {
-    /* 元数据放在盘尾的 512 个扇区，文件数据仍从 16512 开始。 */
-    for (u64 sector = dyn_meta; sector < dyn_meta + DYN_META_SECTORS; ) {
-        u32 bytes = (u32)((dyn_meta + DYN_META_SECTORS - sector) * 512);
+static int dyn_format(u32 blocks, u32 bs) {
+    u32 meta_sectors = DYN_META_FIXED + bs;
+    for (u64 sector = dyn_meta; sector < dyn_meta + meta_sectors; ) {
+        u32 bytes = (u32)((dyn_meta + meta_sectors - sector) * 512);
         if (bytes > PAGE_BLOCK_SIZE) bytes = PAGE_BLOCK_SIZE;
         if (swap_zero_range(sector, bytes)) return -K_EINVAL;
         sector += bytes / 512;
@@ -209,43 +204,58 @@ static int dyn_format(u32 blocks) {
     memset(dentries, 0, sizeof(dentries));
     memset(inode_bitmap, 0, sizeof(inode_bitmap));
     memset(block_bitmap, 0, sizeof(block_bitmap));
-    /* 块号 0 保留为“未分配”哨兵，真实数据块从 1 开始。 */
     bit_set(block_bitmap, 0);
     if (dyn_sync_bbitmap(0)) return -K_EINVAL;
     struct dyn_super sb = {
         .magic = DYN_MAGIC, .version = 1, .block_size = PAGE_SIZE,
         .data_start = DYN_DATA, .data_blocks = blocks, .inode_count = DYN_INODES,
-        .meta_start = (u32)dyn_meta,
+        .meta_start = (u32)dyn_meta, .bitmap_sectors = bs,
     };
-    return block_write(dyn_meta + DYN_SUPER_OFF, &sb);
+    return block_write(dyn_meta, &sb);
 }
 
 static int dyn_mount(void) {
     u64 capacity = data_capacity();
-    if (!capacity || capacity < DYN_DATA + DYN_META_SECTORS + 8) return 0;
-    u32 max_blocks = (u32)((capacity - DYN_DATA - DYN_META_SECTORS) / (PAGE_SIZE / 512));
-    u32 blocks = max_blocks;
-    if (blocks > DYN_BLOCKS_MAX) blocks = DYN_BLOCKS_MAX;
-    dyn_meta = (blocks == max_blocks) ? capacity - DYN_META_SECTORS
+    u32 bs = 1, blocks = 0, meta_sectors = DYN_META_FIXED + 1;
+    for (unsigned iter = 0; iter < 4; ++iter) {
+        meta_sectors = DYN_META_FIXED + bs;
+        if (capacity < DYN_DATA + meta_sectors + 8) return 0;
+        u32 max_blocks = (u32)((capacity - DYN_DATA - meta_sectors) / (PAGE_SIZE / 512));
+        blocks = max_blocks > DYN_BLOCKS_MAX ? DYN_BLOCKS_MAX : max_blocks;
+        u32 need = (blocks + 4095) / 4096;
+        if (!need) need = 1;
+        if (need == bs) break;
+        bs = need;
+    }
+    meta_sectors = DYN_META_FIXED + bs;
+    u32 max_blocks = (u32)((capacity - DYN_DATA - meta_sectors) / (PAGE_SIZE / 512));
+    dyn_bs = bs;
+    dyn_meta = (blocks == max_blocks) ? capacity - meta_sectors
                                       : DYN_DATA + (u64)blocks * (PAGE_SIZE / 512);
     struct dyn_super sb;
-    if (data_read(dyn_meta + DYN_SUPER_OFF, &sb)) return -K_EINVAL;
+    if (data_read(dyn_meta, &sb)) return -K_EINVAL;
     if (sb.magic != DYN_MAGIC || sb.version != 1 || sb.block_size != PAGE_SIZE ||
         sb.data_start != DYN_DATA || sb.data_blocks != blocks ||
-        sb.inode_count != DYN_INODES || sb.meta_start != (u32)dyn_meta) {
-        if (dyn_format(blocks)) return -K_EINVAL;
+        sb.inode_count != DYN_INODES || sb.meta_start != (u32)dyn_meta ||
+        sb.bitmap_sectors != bs) {
+        if (dyn_format(blocks, bs)) return -K_EINVAL;
     }
     dyn_data_blocks = blocks;
     dyn_data_start = DYN_DATA;
     dyn_hint = 0;
-    for (unsigned i = 0; i < 1; ++i)
-        if (data_read(dyn_meta + DYN_IBITMAP_OFF + i, inode_bitmap + i * 512)) return -K_EINVAL;
-    for (unsigned i = 0; i < DYN_BBITMAP_SECTORS; ++i)
-        if (data_read(dyn_meta + DYN_BBITMAP_OFF + i, block_bitmap + i * 512)) return -K_EINVAL;
-    for (unsigned i = 0; i < DYN_ITABLE_SECTORS; ++i)
-        if (data_read(dyn_meta + DYN_ITABLE_OFF + i, (u8 *)dinodes + i * 512)) return -K_EINVAL;
+    if (data_read(dyn_meta + 1, inode_bitmap)) return -K_EINVAL;
+    for (unsigned i = 0; i < bs; ++i)
+        if (data_read(dyn_meta + 2 + i, block_bitmap + i * 512)) return -K_EINVAL;
+    for (unsigned i = 0; i < DYN_ITABLE_SECTORS; ++i) {
+        u8 buf[512];
+        if (data_read(dyn_itable() + i, buf)) return -K_EINVAL;
+        u32 left = DYN_INODES - i * 3;
+        u32 count = left > 3 ? 3 : left;
+        memcpy((u8 *)dinodes + i * 3 * sizeof(struct dinode), buf,
+               count * sizeof(struct dinode));
+    }
     for (unsigned i = 0; i < DYN_DTABLE_SECTORS; ++i)
-        if (data_read(dyn_meta + DYN_DTABLE_OFF + i, (u8 *)dentries + i * 512)) return -K_EINVAL;
+        if (data_read(dyn_dtable() + i, (u8 *)dentries + i * 512)) return -K_EINVAL;
     if (!bit_test(block_bitmap, 0)) {
         bit_set(block_bitmap, 0);
         if (dyn_sync_bbitmap(0)) return -K_EINVAL;
