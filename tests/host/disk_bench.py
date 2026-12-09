@@ -179,7 +179,6 @@ def main():
     parser.add_argument('--kernel', type=Path, default=Path('build/kernel.elf'))
     parser.add_argument('--repeat', type=int, default=5)
     parser.add_argument('--case', choices=CASES, help='soak 为额外 40 秒持续负载，默认不跑')
-    parser.add_argument('--csv', type=Path)
     args = parser.parse_args()
     if args.repeat < 1:
         parser.error('--repeat 必须大于 0')
@@ -187,38 +186,25 @@ def main():
     if not kernel.is_file() or not kernel.with_name('boot.tar').is_file():
         parser.error('找不到 kernel.elf 或 boot.tar，请先运行 make')
     cases = (args.case,) if args.case else DEFAULT_CASES
-    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-    path = args.csv or kernel.parent / f'disk-bench-{stamp}.csv'
-    opened = False
     series = {}
     print('磁盘专项：QEMU VirtIO、同步单请求（QD=1）、独占新建临时镜像；不测试宿主机磁盘设备。')
     print('MB/s 为十进制。请求速率只除请求累计耗时；完整阶段还含缓冲区准备和内容校验。', flush=True)
     try:
-        with path.open('x', encoding='utf-8-sig', newline='') as stream:
-            opened = True
-            writer = csv.DictWriter(stream, fieldnames=CSV_FIELDS)
-            writer.writeheader()
-            stream.flush()
-            print(f'磁盘专项逐轮数据：{path}', flush=True)
-            for trial in range(1, args.repeat + 1):
-                order = cases if trial % 2 else tuple(reversed(cases))
-                for case in order:
-                    print(f'\n[进行中] 磁盘专项第 {trial}/{args.repeat} 轮 · {CASES[case][0]}', flush=True)
-                    rows, walls, verified = run_command(args.qemu, kernel, f'diskbench {case}',
-                                                       lambda out: parse(case, out),
-                                                       timeout=180, disk_bench=True)
-                    writer.writerows(csv_rows(trial, case, rows, walls, verified))
-                    stream.flush()
-                    show_report(rows, walls, verified)
-                    for key, row in rows.items():
-                        series.setdefault(key, []).append(row)
-                    for phase, row in totals(rows, walls):
-                        series.setdefault((phase, 'all'), []).append(row)
-                    print(f'[通过] 磁盘专项第 {trial} 轮 · {CASES[case][0]}', flush=True)
+        for trial in range(1, args.repeat + 1):
+            order = cases if trial % 2 else tuple(reversed(cases))
+            for case in order:
+                print(f'\n[进行中] 磁盘专项第 {trial}/{args.repeat} 轮 · {CASES[case][0]}', flush=True)
+                rows, walls, verified = run_command(args.qemu, kernel, f'diskbench {case}',
+                                                   lambda out: parse(case, out),
+                                                   timeout=180, disk_bench=True)
+                show_report(rows, walls, verified)
+                for key, row in rows.items():
+                    series.setdefault(key, []).append(row)
+                for phase, row in totals(rows, walls):
+                    series.setdefault((phase, 'all'), []).append(row)
+                print(f'[通过] 磁盘专项第 {trial} 轮 · {CASES[case][0]}', flush=True)
     except (OSError, RuntimeError) as exc:
         print(f'[失败] {exc}', flush=True)
-        if opened:
-            print(f'已完成用例的数据仍保存在：{path}', flush=True)
         return 1
 
     print('\n跨轮速率中位数（各轮 P99/P99.9 不合并）：')

@@ -28,7 +28,7 @@
 - [`tests/guest/`](guest/)：在 EastOS 来宾环境中执行的测试负载源码。绝大多数编译为独立用户态 ELF 并打入只读启动归档 `build/boot.tar`；`workers.inc` 为内嵌自检工作例程，由 `user/hello.S` 包含。
 - [`tests/host/`](host/)：在 Linux 宿主机上运行的 Python 3 测试驱动（公共会话层为 [`host/qemu_session.py`](host/qemu_session.py)）。负责创建一次性临时磁盘、拉起 QEMU、通过串口发送监视器命令、校验输出与不变量，并在确认正常关机后落盘刷新 CSV。测试构建与 `make test*` 编排规则独立定义在 [`tests/tests.mk`](tests.mk)。
 - [`kernel/debug/selftest.c`](../kernel/debug/selftest.c)：开机启动期或监视器 `test` 命令触发的内核态快速自检（物理页分配复用、用户陷入与抢占轮转；已与用户磁盘存储解耦，不占用文件系统槽位）。
-- [`benchmarks/results/`](../benchmarks/results/)：历次对照实验保留的逐轮原始 CSV、完整回归串口日志、离线对比图表与候选方案补丁。
+- 历史 benchmark 归档目录已清理，且所有 `tests/host/*.py` 驱动仅在终端实时输出逐轮与跨轮汇总，不再自动向磁盘生成 CSV/HTML benchmark 文件。
 
 ### 1.2 统一实验平台与磁盘隔离契约
 
@@ -45,10 +45,10 @@
 | 开发阶段 | 执行命令 | 覆盖范围与主要产物 |
 | --- | --- | --- |
 | **1. 环境核对** | `sh tests/check-env.sh` 或 `make check-tools` | 只读检查交叉编译器、QEMU、Make、Python 3 与可选 `gdb-multiarch`，不改动系统环境 |
-| **2. 快速全套冒烟回归** | `make test TEST_REPEAT=2` | 跑通全部 `[1/6]`–`[6/6]` 六大阶段（性能套件缩为 2 轮），适合提交前快速验收 |
+| **2. 快速全套冒烟回归** | `make test TEST_REPEAT=2` | 跑通全部 `[1/6]`–`[6/6]` 六大阶段（性能套件缩为 2 轮），仅终端输出汇总，不生成 CSV/HTML 文件 |
 | **3. 标准全套测试** | `make test`（默认 `TEST_REPEAT=5`） | 完整执行功能回归、5 项内存边界回归及四大性能专项（每项 5 轮），全部通过才输出 `[全套通过]` |
 | **4. 功能专项单跑** | `make test-explain`<br/>`make test-recovery` | 单独验证程序装载 `explain` 计数解释，或跨重启 3 KiB 恢复区 `checkpoint`/`unwrite`/损坏回退 |
-| **5. 子系统性能单跑** | `make test-sched TEST_REPEAT=5`<br/>`make test-mem TEST_REPEAT=5`<br/>`make test-fs TEST_REPEAT=5`<br/>`make test-disk TEST_REPEAT=5` | 仅运行对应子系统的性能专项并输出终端汇总与 `build/*-<UTC时间戳>.csv`（注：`make test-mem` 不含阶段 `[2/6]` 的五项内存正确性回归） |
+| **5. 子系统性能单跑** | `make test-sched TEST_REPEAT=5`<br/>`make test-mem TEST_REPEAT=5`<br/>`make test-fs TEST_REPEAT=5`<br/>`make test-disk TEST_REPEAT=5` | 仅运行对应子系统的性能专项并在终端输出逐轮与跨轮汇总（注：`make test-mem` 不含阶段 `[2/6]` 的五项内存正确性回归） |
 | **6. 混合干扰唤醒专项** | `make test-wake-mixed TEST_REPEAT=6` | 测量同一周期睡眠任务在 CPU、换页扫描、小文件写三种后台负载 6 种排列下的唤醒延迟分布 |
 | **7. 跨版本通用对比** | `make test-compare-all TEST_REPEAT=5` | 在隔离目录 `build-compare/` 编译并运行支持 `main`/`try1`/`try2` 横向比较的通用负载 |
 

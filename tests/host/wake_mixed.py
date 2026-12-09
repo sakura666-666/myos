@@ -46,21 +46,13 @@ def main():
     p.add_argument('--kernel', type=Path, required=True)
     p.add_argument('--qemu', default='qemu-system-riscv64')
     p.add_argument('--rounds', type=int, default=6)
-    p.add_argument('--csv', type=Path)
     a = p.parse_args()
     if a.rounds < 1:
         p.error('轮数必须大于零')
     kernel = a.kernel.resolve()
-    from datetime import datetime
-    out = a.csv or kernel.with_name('wake-mixed-' + datetime.now().strftime('%Y%m%d-%H%M%S%f') + '.csv')
-    digest = hashlib.sha256(kernel.read_bytes()).hexdigest()
     orders = list(permutations(WORKERS))
-    with TemporaryDirectory() as tmp, out.open('x', newline='') as f:
+    with TemporaryDirectory() as tmp:
         targets = {mode: prepare(kernel, Path(tmp), mode) for mode in WORKERS}
-        writer = csv.writer(f)
-        writer.writerow(['round','mode','kernel_sha256','p95_ms','max_ms','work','faults',
-                         'swap_requests','payload_write_requests',*[f'late_ticks_{i}' for i in range(20)],
-                         *[f'worker_{i}' for i in range(4)]])
         for i in range(a.rounds):
             for mode in orders[i % len(orders)]:
                 delays, work, faults, swap = run_command(a.qemu, targets[mode], 'run wakeprobe.elf', sample)
@@ -68,11 +60,7 @@ def main():
                     raise ValueError('扫描工作集没有造成预期的换页压力')
                 p95 = sorted(delays)[18] / 10000
                 peak = max(delays) / 10000
-                writer.writerow([i+1, mode, digest, p95, peak, sum(work), faults, swap,
-                                 sum(work) if mode == 'write' else 0, *delays, *work])
-                f.flush()
                 print(i+1, mode, p95, peak, sum(work), faults, swap, flush=True)
-    print(out)
 
 
 if __name__ == '__main__':

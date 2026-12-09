@@ -181,7 +181,6 @@ def main():
     parser.add_argument('--kernel', type=Path, default=Path('build/kernel.elf'))
     parser.add_argument('--repeat', type=int, default=5)
     parser.add_argument('--case', choices=CASES, help='仅运行指定用例')
-    parser.add_argument('--csv', type=Path, help='另指定 CSV 输出路径；不覆盖已有文件')
     args = parser.parse_args()
     if args.repeat < 1:
         parser.error('--repeat 必须大于 0。')
@@ -190,33 +189,20 @@ def main():
         parser.error('找不到 kernel.elf 或 boot.tar，请先运行 make。')
     cases = (args.case,) if args.case else CASES
     series = {case: [] for case in cases}
-    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-    path = args.csv or kernel.parent / f'mem-bench-{stamp}.csv'
     print('内存管理微基准：单核 QEMU virt，128 MiB，10 MHz 来宾时钟。', flush=True)
-    saved = False
     try:
-        with path.open('x', encoding='utf-8-sig', newline='') as stream:
-            saved = True
-            writer = csv.DictWriter(stream, fieldnames=CSV_FIELDS)
-            writer.writeheader()
-            stream.flush()
-            print(f'每轮数据保存至：{path}', flush=True)
-            for trial in range(1, args.repeat + 1):
-                order = cases if trial % 2 else tuple(reversed(cases))
-                for position, case in enumerate(order, 1):
-                    number = (trial - 1) * len(cases) + position
-                    print(f'[进行中] {number}/{args.repeat * len(cases)} {TITLE[case]}', flush=True)
-                    parse = parse_allocator if case == 'alloc' else parse_faults
-                    report = run_command(args.qemu, kernel, f'membench {case}', parse, timeout=60)
-                    writer.writerows(round_rows(trial, case, number, report))
-                    stream.flush()
-                    series[case].append(report)
-                    show_round(trial, case, report)
-                    print(f'[通过] 第 {trial} 轮：{TITLE[case]}', flush=True)
+        for trial in range(1, args.repeat + 1):
+            order = cases if trial % 2 else tuple(reversed(cases))
+            for position, case in enumerate(order, 1):
+                number = (trial - 1) * len(cases) + position
+                print(f'[进行中] {number}/{args.repeat * len(cases)} {TITLE[case]}', flush=True)
+                parse = parse_allocator if case == 'alloc' else parse_faults
+                report = run_command(args.qemu, kernel, f'membench {case}', parse, timeout=60)
+                series[case].append(report)
+                show_round(trial, case, report)
+                print(f'[通过] 第 {trial} 轮：{TITLE[case]}', flush=True)
     except (OSError, RuntimeError) as exc:
         print(f'[失败] {exc}', flush=True)
-        if saved:
-            print(f'已完成轮次的数据仍保存在：{path}', flush=True)
         return 1
     summarize(series)
     print('仅当前版本的测量，不是与 main 的对照。')

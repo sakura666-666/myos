@@ -274,7 +274,6 @@ def main():
     parser.add_argument('--kernel', type=Path, default=Path('build/kernel.elf'))
     parser.add_argument('--repeat', type=int, default=5)
     parser.add_argument('--case', choices=CASES)
-    parser.add_argument('--csv', type=Path)
     args = parser.parse_args()
     kernel = args.kernel.resolve()
     if args.repeat < 1:
@@ -283,34 +282,21 @@ def main():
         parser.error('找不到 kernel.elf 或 boot.tar，请先运行 make')
 
     cases = (args.case,) if args.case else tuple(CASES)
-    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-    path = args.csv or kernel.parent / f'proc-bench-{stamp}.csv'
-    stored = False
     summary = {case: [] for case in cases}
     print('进程专项：单核 QEMU、10 MHz 来宾时钟；不测多核扩展或异优先级。', flush=True)
     try:
-        with path.open('x', encoding='utf-8-sig', newline='') as stream:
-            stored = True
-            writer = csv.DictWriter(stream, fieldnames=FIELDS)
-            writer.writeheader()
-            stream.flush()
-            print(f'进程专项逐轮数据：{path}', flush=True)
-            for round_number in range(1, args.repeat + 1):
-                order = cases if round_number % 2 else tuple(reversed(cases))
-                for case in order:
-                    elf, title, _ = CASES[case]
-                    print(f'\n[进行中] 进程专项第 {round_number}/{args.repeat} 轮 · {title}', flush=True)
-                    parsed = run_command(args.qemu, kernel, f'procbench {elf}',
-                                         lambda output: parse(case, output), timeout=120)
-                    writer.writerows(csv_rows(round_number, case, parsed))
-                    stream.flush()
-                    show_result(case, parsed)
-                    summary[case].append(parsed)
-                    print(f'[通过] 进程专项第 {round_number} 轮 · {title}', flush=True)
+        for round_number in range(1, args.repeat + 1):
+            order = cases if round_number % 2 else tuple(reversed(cases))
+            for case in order:
+                elf, title, _ = CASES[case]
+                print(f'\n[进行中] 进程专项第 {round_number}/{args.repeat} 轮 · {title}', flush=True)
+                parsed = run_command(args.qemu, kernel, f'procbench {elf}',
+                                     lambda output: parse(case, output), timeout=120)
+                show_result(case, parsed)
+                summary[case].append(parsed)
+                print(f'[通过] 进程专项第 {round_number} 轮 · {title}', flush=True)
     except (OSError, RuntimeError) as exc:
         print(f'[失败] {exc}', flush=True)
-        if stored:
-            print(f'已完成用例的数据仍保存在：{path}', flush=True)
         return 1
 
     print('\n跨轮摘要（中位数，P99 区间由各轮单独报告，不拼成总体 P99）')

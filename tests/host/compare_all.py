@@ -202,7 +202,6 @@ def main():
     a.add_argument('--target',action='append',type=target,required=True)
     a.add_argument('--repeat',type=int,default=5)
     a.add_argument('--area',action='append',choices=RUNS)
-    a.add_argument('--csv',type=Path)
     arg=a.parse_args()
     targets=dict(arg.target)
     if len(targets)!=len(arg.target) or arg.repeat<1: a.error('标签不能重复，至少一轮')
@@ -211,32 +210,24 @@ def main():
     if len({x[0] for x in ids.values()})!=len(ids) or not all(x[1]==next(iter(ids.values()))[1] for x in ids.values()):
         a.error('内核不得重复；同名用户 ELF 必须逐字节一致')
     area=arg.area or list(RUNS)
-    stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-    path=arg.csv or next(iter(targets.values())).parent/f'all-compare-{stamp}.csv'
     series={}
-    print(f'逐轮 CSV：{path}',flush=True)
     order=tuple(v for v in V if v in targets)
     try:
-        with path.open('x',encoding='utf-8-sig',newline='') as f:
-            writer=csv.DictWriter(f,fieldnames=FIELDS); writer.writeheader()
-            for r in range(1,arg.repeat+1):
-                at=(r-1)%len(order); versions=order[at:]+order[:at]
-                for m in area:
-                    cases=RUNS[m] if r%2 else RUNS[m][::-1]
-                    for cmd in cases:
-                        for v in versions:
-                            print(f'[进行中] {r}/{arg.repeat} {v} {m}: {cmd}',flush=True)
-                            results=run_command(arg.qemu,targets[v],cmd,lambda output:parse(cmd,output),
-                                                timeout=90,disk_bench=m=='disk')
-                            ksha,elfs=ids[v]; e=elfs.get(cmd.split()[1],'')
-                            for row in results:
-                                writer.writerow(dict(round=r,variant=v,area=m,kernel_sha256=ksha,elf_sha256=e,**row))
-                                if row['kind']=='summary':
-                                    series.setdefault((m,row['metric'],v),[]).append(row['value'])
-                            f.flush()
-                            print(f'[通过] {v} {cmd}',flush=True)
+        for r in range(1,arg.repeat+1):
+            at=(r-1)%len(order); versions=order[at:]+order[:at]
+            for m in area:
+                cases=RUNS[m] if r%2 else RUNS[m][::-1]
+                for cmd in cases:
+                    for v in versions:
+                        print(f'[进行中] {r}/{arg.repeat} {v} {m}: {cmd}',flush=True)
+                        results=run_command(arg.qemu,targets[v],cmd,lambda output:parse(cmd,output),
+                                            timeout=90,disk_bench=m=='disk')
+                        for row in results:
+                            if row['kind']=='summary':
+                                series.setdefault((m,row['metric'],v),[]).append(row['value'])
+                        print(f'[通过] {v} {cmd}',flush=True)
     except (OSError,RuntimeError) as e:
-        print(f'[失败] {e}；已完成用例仍保留在 {path}',flush=True)
+        print(f'[失败] {e}',flush=True)
         return 1
     for m in area:
         for key in dict.fromkeys(key for family,key,_ in series if family==m):

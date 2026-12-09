@@ -144,39 +144,22 @@ def show_pairs(results):
           f"用时差 {(mix['tick'] - solo['tick']) / 10:+.1f} μs。", flush=True)
 
 
-def report_transition(path, samples):
+def report_transition(samples):
     """同一指标的三阶段、两策略共享刻度，保留中位数与范围。"""
     metrics = [('read_req', '交换读请求'), ('read_bytes', '读取字节'),
                ('useful', '首次使用的邻页'), ('wasted', '未用即淘汰'),
                ('pending_at_end', '期末待判定')]
     print('\n阶段切换跨轮汇总 · 中位数 [最小, 最大]')
     print('  每行从左到右：纯 4 KiB → 允许 64 KiB 成组换入')
-    with path.open('x', encoding='utf-8') as report:
-        report.write('<!doctype html><meta charset="utf-8"><html lang="zh-CN">'
-                     '<title>换入策略阶段对照</title><style>body{font:16px sans-serif;'
-                     'max-width:68em;margin:2em auto}td,th{padding:.4em;text-align:left}'
-                     'meter{width:7em}table{border-collapse:collapse}tr{border-bottom:1px solid #ddd}'
-                     '</style><h1>同一进程的换入策略对照</h1>'
-                     '<p>数值为跨轮中位数 [最小, 最大]。每项指标独立定标。</p>')
-        for key, label in metrics:
-            limit = max(1, max(row[key] for rows in samples.values() for row in rows))
-            report.write(f'<h2>{label}</h2><table><tr><th>阶段</th><th>纯 4 KiB</th>'
-                         '<th>允许 64 KiB 成组换入</th></tr>')
-            print(f'  {label}')
-            for phase in ('prefix', 'jump', 'reuse'):
-                report.write(f'<tr><th>{PHASE[phase]}</th>')
-                cells = []
-                for mode in ('single', 'batch'):
-                    values = [row[key] for row in samples[mode] if row['phase'] == phase]
-                    mid = median(values)
-                    value = f'{mid:g} [{min(values)}, {max(values)}]'
-                    cells.append(value)
-                    report.write(f'<td><meter min="0" max="{limit}" value="{mid}"></meter> '
-                                 f'{value}</td>')
-                print(f'    {PHASE[phase]}：{cells[0]} → {cells[1]}')
-                report.write('</tr>')
-            report.write('</table>')
-        report.write('</html>')
+    for key, label in metrics:
+        print(f'  {label}')
+        for phase in ('prefix', 'jump', 'reuse'):
+            cells = []
+            for mode in ('single', 'batch'):
+                values = [row[key] for row in samples[mode] if row['phase'] == phase]
+                mid = median(values)
+                cells.append(f'{mid:g} [{min(values)}, {max(values)}]')
+            print(f'    {PHASE[phase]}：{cells[0]} → {cells[1]}')
 
 
 def main():
@@ -184,56 +167,40 @@ def main():
     p.add_argument('--qemu', default='qemu-system-riscv64')
     p.add_argument('--kernel', type=Path, default=Path('build/kernel.elf'))
     p.add_argument('--repeat', type=int, default=5)
-    p.add_argument('--csv', type=Path)
     args = p.parse_args()
     kernel = args.kernel.resolve()
     if args.repeat < 1:
         p.error('--repeat 必须大于 0')
     if not kernel.is_file() or not kernel.with_name('boot.tar').is_file():
         p.error('找不到 kernel.elf 或 boot.tar，请先运行 make')
-    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-    output = args.csv or kernel.parent / f'mem-strategies-{stamp}.csv'
     elapsed = {case: [] for case in CASES}
     samples = {'single': [], 'batch': []}
-    opened = False
     try:
-        with output.open('x', encoding='utf-8-sig', newline='') as f:
-            opened = True
-            writer = csv.DictWriter(f, fieldnames=FIELDS)
-            writer.writeheader()
-            f.flush()
-            print(f'内存策略逐轮数据：{output}', flush=True)
-            for trial in range(1, args.repeat + 1):
-                results = {}
-                order = CASES if trial % 2 else reversed(CASES)
-                for case in order:
-                    elf, enabled, _, title = CASES[case]
-                    command = 'memobserve' if enabled else 'memobserve-single'
-                    print(f'\n[进行中] 策略第 {trial}/{args.repeat} 轮 · {title}', flush=True)
-                    rows = run_command(args.qemu, kernel, f'{command} {elf}',
-                                       lambda out: parse(case, out), timeout=60)
-                    writer.writerows(dict(round=trial, case=case, **row) for row in rows)
-                    f.flush()
-                    for row in rows:
-                        print_row(row)
-                    print(f'[通过] 策略第 {trial} 轮 · {title}', flush=True)
-                    results[case] = rows
-                    if case.startswith('transition_'):
-                        samples[case.split('_')[1]].extend(rows)
-                        elapsed[case].append(sum(row['tick'] for row in rows))
-                    elif case.startswith('steady_'):
-                        elapsed[case].append(sum(row['tick'] for row in rows))
-                    else:
-                        elapsed[case].append(next(row['tick'] for row in rows
-                                                  if row['phase'] in ('cold_scan', 'measure', 'victim')))
-                show_pairs(results)
-        chart = output.with_name(output.stem + '-phases.html')
-        report_transition(chart, samples)
-        print(f'阶段切换对照图：{chart}', flush=True)
+        for trial in range(1, args.repeat + 1):
+            results = {}
+            order = CASES if trial % 2 else reversed(CASES)
+            for case in order:
+                elf, enabled, _, title = CASES[case]
+                command = 'memobserve' if enabled else 'memobserve-single'
+                print(f'\n[进行中] 策略第 {trial}/{args.repeat} 轮 · {title}', flush=True)
+                rows = run_command(args.qemu, kernel, f'{command} {elf}',
+                                   lambda out: parse(case, out), timeout=60)
+                for row in rows:
+                    print_row(row)
+                print(f'[通过] 策略第 {trial} 轮 · {title}', flush=True)
+                results[case] = rows
+                if case.startswith('transition_'):
+                    samples[case.split('_')[1]].extend(rows)
+                    elapsed[case].append(sum(row['tick'] for row in rows))
+                elif case.startswith('steady_'):
+                    elapsed[case].append(sum(row['tick'] for row in rows))
+                else:
+                    elapsed[case].append(next(row['tick'] for row in rows
+                                              if row['phase'] in ('cold_scan', 'measure', 'victim')))
+            show_pairs(results)
+        report_transition(samples)
     except (OSError, RuntimeError) as exc:
         print(f'[失败] {exc}', flush=True)
-        if opened:
-            print(f'已完成用例的数据仍保存在：{output}', flush=True)
         return 1
 
     print('\n策略跨轮中位数（阶段切换为三段合计；冷热仅冷扫；预读仅测量；混跑仅目标进程）：')

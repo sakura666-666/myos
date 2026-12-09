@@ -1,1 +1,0 @@
-PASS: 102 sectors byte-identical; both kernels recovered the other format and verified all 1024 bytes.

@@ -165,7 +165,6 @@ def main():
     parser.add_argument('--kernel', type=Path, default=Path('build/kernel.elf'))
     parser.add_argument('--repeat', type=int, default=5)
     parser.add_argument('--case', choices=CASES)
-    parser.add_argument('--csv', type=Path)
     args = parser.parse_args()
     if args.repeat < 1:
         parser.error('--repeat 必须大于 0')
@@ -173,38 +172,25 @@ def main():
     if not kernel.is_file() or not kernel.with_name('boot.tar').is_file():
         parser.error('找不到 kernel.elf 或 boot.tar，请先运行 make')
     cases = (args.case,) if args.case else tuple(CASES)
-    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
-    path = args.csv or kernel.parent / f'fs-bench-{stamp}.csv'
-    opened = False
     series = {}
     print('文件系统专项：单核、根目录按容量按需增长、文件按 1 KiB 块按需分配；读走块缓存，写包括同步写盘。')
     print('IOPS 是来宾用户层文件读写次数／秒，不是物理设备请求数。MB/s 使用十进制。', flush=True)
     try:
-        with path.open('x', encoding='utf-8-sig', newline='') as stream:
-            opened = True
-            writer = csv.DictWriter(stream, fieldnames=CSV_FIELDS)
-            writer.writeheader()
-            stream.flush()
-            print(f'文件专项逐轮数据：{path}', flush=True)
-            for trial in range(1, args.repeat + 1):
-                order = cases if trial % 2 else tuple(reversed(cases))
-                for case in order:
-                    elf, name = CASES[case]
-                    print(f'\n[进行中] 文件专项第 {trial}/{args.repeat} 轮 · {name}', flush=True)
-                    rows, walls = run_command(args.qemu, kernel, f'run {elf}',
-                                              lambda output: parse(case, output), timeout=120)
-                    writer.writerows(csv_rows(trial, case, rows, walls))
-                    stream.flush()
-                    show_report(rows, walls)
-                    print(f'[通过] 文件专项第 {trial} 轮 · {name}', flush=True)
-                    for (phase, op), row in rows.items():
-                        series.setdefault((case, phase, op), []).append(row)
-                    for phase, row in totals(rows, walls):
-                        series.setdefault((case, phase, 'all'), []).append(row)
+        for trial in range(1, args.repeat + 1):
+            order = cases if trial % 2 else tuple(reversed(cases))
+            for case in order:
+                elf, name = CASES[case]
+                print(f'\n[进行中] 文件专项第 {trial}/{args.repeat} 轮 · {name}', flush=True)
+                rows, walls = run_command(args.qemu, kernel, f'run {elf}',
+                                          lambda output: parse(case, output), timeout=120)
+                show_report(rows, walls)
+                print(f'[通过] 文件专项第 {trial} 轮 · {name}', flush=True)
+                for (phase, op), row in rows.items():
+                    series.setdefault((case, phase, op), []).append(row)
+                for phase, row in totals(rows, walls):
+                    series.setdefault((case, phase, 'all'), []).append(row)
     except (OSError, RuntimeError) as exc:
         print(f'[失败] {exc}', flush=True)
-        if opened:
-            print(f'已完成用例的数据仍保存在：{path}', flush=True)
         return 1
 
     print('\n跨轮速率中位数（延迟尾部不跨轮平均）')
