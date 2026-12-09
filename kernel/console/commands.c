@@ -67,7 +67,7 @@ static void execute(char *line) {
     } else if (!strcmp(line, "mem"))
         printk("free pages=%lu, page size=%lu, managed start=%p\n",
                page_free_count(), PAGE_SIZE, (void *)page_managed_begin());
-    else if (!strcmp(line, "fsinfo")) vfs_info();
+    else if (!strcmp(line, "fsinfo")) dfs_info();
     else if (!strcmp(line, "test")) selftest_run();
 #ifdef EASTOS_COMPARE_RAW
     else if (strlen(line) > 8 && !memcmp(line, "cmpdisk ", 8))

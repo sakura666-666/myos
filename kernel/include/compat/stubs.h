@@ -27,7 +27,9 @@ int process_init(void);
 int scheduler_init(void);
 
 /* 项目自己的编号；当前未接入用户态 trap。 */
-enum syscall_number { SYS_WRITE = 1, SYS_EXIT = 2, SYS_YIELD = 3, SYS_OPEN, SYS_READ, SYS_CLOSE, SYS_GETPID, SYS_SPAWN, SYS_WAIT, SYS_SLEEP, SYS_GETCHAR, SYS_LIST, SYS_OPEN_EXISTING, SYS_MEM_OBSERVE = 18, SYS_MEM_RESIDENCY = 19, SYS_PROC_PROFILE_MARK = 20 };
+enum syscall_number { SYS_WRITE = 1, SYS_EXIT = 2, SYS_YIELD = 3, SYS_OPEN, SYS_READ, SYS_CLOSE, SYS_GETPID, SYS_SPAWN, SYS_WAIT, SYS_SLEEP, SYS_GETCHAR, SYS_LIST, SYS_OPEN_EXISTING, SYS_MEM_OBSERVE = 18, SYS_MEM_RESIDENCY = 19, SYS_PROC_PROFILE_MARK = 20,
+                      SYS_MKDIR = 21, SYS_DIRLIST = 22, SYS_RENAME = 23, SYS_UNLINK = 24,
+                      SYS_SEEK = 25, SYS_OPEN_APPEND = 26, SYS_OPEN_TRUNC = 27, SYS_OPEN_EXCL = 28 };
 i64 syscall_dispatch(u64 number, const u64 args[6]);
 
 /* TODO：virtio-blk 驱动，sector 单位为 512 字节。 */
@@ -45,6 +47,8 @@ struct vnode;
 struct file_handle {
     struct vnode *node;
     usize offset;
+    u32 flags;
+    u32 ino;
 };
 usize file_remaining(const struct file_handle *file);
 i64 file_read(struct file_handle *file, void *dst, usize len);
@@ -57,5 +61,22 @@ int vfs_init(void);
 int vfs_lookup(const char *path, struct vnode **result);
 int vfs_open(const char *path, struct vnode **result);
 void vfs_info(void);
+
+/* 新的按需分配文件系统：旧 ramfs.c 保持原布局，这里只放动态层。 */
+#define DFS_F_APPEND 1u
+#define DFS_F_TRUNC 2u
+#define DFS_F_EXCL 4u
+int dfs_open(const char *path, bool create, u32 flags, struct file_handle *file);
+int dfs_close(struct file_handle *file);
+i64 dfs_read(struct file_handle *file, void *dst, usize len);
+i64 dfs_write(struct file_handle *file, const void *src, usize len);
+usize dfs_remaining(const struct file_handle *file);
+i64 dfs_seek(struct file_handle *file, i64 offset, u32 whence);
+int dfs_mkdir(const char *path);
+int dfs_dirlist(const char *path);
+int dfs_rename(const char *old_path, const char *new_path);
+int dfs_unlink(const char *path);
+int dfs_list(void);
+void dfs_info(void);
 
 #endif
