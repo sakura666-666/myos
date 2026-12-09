@@ -1,17 +1,20 @@
-/* 数据盘文件系统：按需分配块，不再写死 16 个文件槽与 1 KiB 文件上限。
+/* 数据盘文件系统：按需分配块，容量跟随设备可用空间，不写死文件数、文件大小或区块上限。
  *
- * 空间布局（扇区 512 B，数据块 1 KiB = 2 扇区）：
+ * 空间布局（扇区 512 B，数据块 4 KiB = 8 扇区，与换页共用一个整页传输路径）：
  *   [96, 102)         恢复点（2 个 Bank × 3 扇区，每份 ≤ 1 KiB，沿用原布局）
  *   [128, 16512)      换页区（见 SWAP_SECTOR，由进程/换页子系统决定）
- *   [16512, 上限)     本文件系统：超级块 2 扇区 + inode 表 + 数据块
- *   上限取换页区之后到裸盘测试区之前，随设备容量增长（16 MiB 盘约 6.9 MiB 数据）。
+ *   [16512, 设备容量) 本文件系统：超级块 2 扇区 + inode 表 + 数据块
+ *   唯一例外是扇区 65535 带 `EASTOS-DISKBENCH-SCRATCH-V1` 签名的 64 MiB 裸盘基准镜像：
+ *   [65535, 131072) 保留给带签名的裸盘压测，文件区上界退到 65536。其它任何容量的数据盘
+ *   （包括没有签名的普通 64 MiB 盘）都一直用到容量末尾。
  *
  * 与旧实现的区别：
- *   1. 文件数量由容量折算（每 4 个数据块配 1 个 inode，上限 1024），不再是常量 16；
- *   2. 文件数据以 1 KiB 块按需分配，最多 56 段 extent，写多少占多少，不再固定 1 KiB；
+ *   1. 文件数量按容量折算（每 4 个数据块配 1 个 inode，上限由静态元数据区 1 MiB 决定）；
+ *   2. 文件数据以 4 KiB 块按需分配，最多 56 段 extent，写多少占多少；
  *   3. 空闲块位图不落盘，挂载时由 inode 的 extent 重建，杜绝位图与元数据不一致；
  *   4. 每个 inode 有奇偶两个 Bank：新增/改写块先落到新块，再发布元数据，
- *      崩溃时回退到另一个 Bank 的 extent 列表，旧版本数据仍然完整可读。
+ *      崩溃时回退到另一个 Bank 的 extent 列表，旧版本数据仍然完整可读；
+ *   5. 块缓存固定 256 行 × 4 KiB = 1 MiB 上限，文件数据不经内核大数组常驻。
  */
 
 #include <console/printk.h>
@@ -24,22 +27,23 @@
 #include <proc/process.h>
 
 #define FS_BASE            SWAP_SECTOR(USER_TASK_LIMIT, 0) /* 换页区结束后的第一个扇区 */
-#define FS_LIMIT           DISKBENCH_FIRST                 /* 裸盘性能测试区起点 */
-#define FS_BLOCK_SECTORS   2UL
-#define FS_BLOCK_BYTES     1024UL
+#define FS_BLOCK_SECTORS   8UL                             /* 4 KiB / 512 B */
+#define FS_BLOCK_BYTES     4096UL
 #define FS_EXTENTS         56
-#define FS_INODE_MAX       1024
-#define FS_BLOCK_MAX       24512UL
-#define FS_CACHE_LINES     64
+#define FS_INODE_MAX       2048                            /* 静态 inode 表 = 1 MiB */
+#define FS_BLOCK_MAX       2097152UL                       /* 位图 256 KiB，覆盖 8 GiB 数据区 */
+#define FS_CACHE_LINES     256                             /* 固定 1 MiB 块缓存 */
 #define FS_RETIRED_MAX     16
-#define FS_VERSION         1U
+#define FS_VERSION         2U
 #define FS_SB_MAGIC        0x4541535446533032UL /* "EASTFS02" */
 #define FS_NODE_MAGIC      0x45415354494e3033UL /* "EASTIN03" */
 #define FS_USED            1U
 
 _Static_assert(FS_BASE == 16512, "文件区必须紧接换页区");
-_Static_assert(FS_LIMIT > FS_BASE, "文件区上界必须高于起点");
-_Static_assert(FS_BLOCK_BYTES >= 512, "块至少一个扇区");
+_Static_assert(FS_BLOCK_BYTES == FS_BLOCK_SECTORS * 512, "块大小必须与扇区数一致");
+_Static_assert(FS_BLOCK_BYTES == 4096, "块缓存与换页共用 4 KiB 整页传输");
+_Static_assert(FS_CACHE_LINES * FS_BLOCK_BYTES <= 2UL * 1024 * 1024, "块缓存必须有固定上限");
+_Static_assert(FS_BLOCK_MAX <= 0xffffffffUL / FS_BLOCK_SECTORS, "块号不得溢出 u32 扇区号");
 
 /* 一段逻辑连续的数据块。 */
 struct extent {
@@ -121,20 +125,18 @@ static u64 block_sector(u32 block) {
     return (u64)fs_data_start + (u64)block * FS_BLOCK_SECTORS;
 }
 
-/* 取一块可读缓冲；未命中时按两个扇区读入。 */
+/* 取一块可读缓冲；未命中时一次 4 KiB 整页读入。 */
 static u8 *cache_fetch(u32 block) {
     u32 line = block % FS_CACHE_LINES;
     if (cache_valid[line] && cache_tag[line] == block) return cache_data[line];
     cache_valid[line] = false;
-    u64 sector = block_sector(block);
-    if (data_read(sector, cache_data[line]) ||
-        data_read(sector + 1, cache_data[line] + 512)) return NULL;
+    if (data_transfer_page(block_sector(block), cache_data[line], false)) return NULL;
     cache_tag[line] = block;
     cache_valid[line] = true;
     return cache_data[line];
 }
 
-/* 新块整块重写，不需要先读盘。 */
+/* 新块整块清零后再交给调用者：块里永远不会有上一位使用者的残留内容。 */
 static u8 *cache_take(u32 block) {
     u32 line = block % FS_CACHE_LINES;
     cache_tag[line] = block;
@@ -143,11 +145,20 @@ static u8 *cache_take(u32 block) {
     return cache_data[line];
 }
 
-/* 一次设备事务提交整块（1 KiB）。 */
+/* 一次设备事务提交整块（4 KiB），不会出现只写半个块的情况。 */
 static int cache_flush(u32 block) {
     u32 line = block % FS_CACHE_LINES;
     if (!cache_valid[line] || cache_tag[line] != block) return -K_EINVAL;
-    return data_write_pair(block_sector(block), cache_data[line]) ? -K_EINVAL : 0;
+    return data_transfer_page(block_sector(block), cache_data[line], true) ? -K_EINVAL : 0;
+}
+
+/* 统一的块写入口：新块先整块清零，改动多少字节都整块提交。 */
+static int block_write_chunk(u32 block, usize within, const void *src, usize len, bool fresh) {
+    if (within > FS_BLOCK_BYTES || len > FS_BLOCK_BYTES - within) return -K_EINVAL;
+    u8 *buffer = fresh ? cache_take(block) : cache_fetch(block);
+    if (!buffer) return -K_EINVAL;
+    memcpy(buffer + within, src, len);
+    return cache_flush(block);
 }
 
 static u32 logical_blocks(const struct vnode *node) {
@@ -247,6 +258,18 @@ static int replace_block(struct vnode *node, u32 logical, u32 block) {
     return -K_ENOSPC;
 }
 
+/* 撤销刚刚追加的块：块写失败时必须把 extent 和位图一起回滚，不能留下悬空引用。 */
+static void revert_append(struct vnode *node, u32 block) {
+    u32 index = node->extents;
+    if (!index) {
+        free_block(block);
+        return;
+    }
+    if (node->ext[index - 1].count > 1) --node->ext[index - 1].count;
+    else --node->extents;
+    free_block(block);
+}
+
 /* 发布新元数据。retired 是本代被替换掉的旧块，留到下一次发布后再释放。 */
 static int publish_ex(struct vnode *slot, struct vnode *next, const u32 *old, u32 old_count,
                       bool force) {
@@ -296,26 +319,38 @@ static bool node_valid(const struct vnode *node, unsigned bank) {
     return node->crc == node_crc(node);
 }
 
-/* inode 表容量按数据盘大小折算：每 4 个数据块配 1 个 inode，上限由静态元数据区决定。 */
+/* 只有真正的裸盘基准镜像需要让出尾部的签名压测区：它恰好 64 MiB，且扇区 65535 带签名。
+ * 普通 64 MiB 数据盘没有签名，仍然按整盘容量规划。 */
+static bool bench_signature_present(u64 capacity) {
+    static const char marker[] = "EASTOS-DISKBENCH-SCRATCH-V1";
+    u8 sector[512];
+    if (capacity != DISKBENCH_CAPACITY) return false;
+    if (data_read(DISKBENCH_FIRST - 1, sector)) return true; /* 读不出来就保守让路 */
+    return !memcmp(sector, marker, sizeof(marker) - 1);
+}
+
+/* inode 表容量按数据盘大小折算：每 4 个数据块配 1 个 inode，总量受 1 MiB 静态元数据区限制。
+ * 数据区上界默认就是设备容量；只有带签名的裸盘基准镜像要为压测区 [65535, 131072) 让路。 */
 static void geometry(u64 capacity) {
     fs_blocks = 0;
-    if (capacity <= (u64)FS_BASE + 2 + 32 * FS_BLOCK_SECTORS) return;
-    u64 end = capacity < FS_LIMIT ? capacity : FS_LIMIT;
+    if (capacity <= (u64)FS_BASE + 2 + 64 * FS_BLOCK_SECTORS) return;
+    u64 end = bench_signature_present(capacity) ? (u64)DISKBENCH_FIRST : capacity;
+    if (end > (u64)FS_BASE + 0xffffffffULL) end = (u64)FS_BASE + 0xffffffffULL;
     u32 sectors = (u32)(end - FS_BASE);
     u32 blocks = (sectors - 2) / FS_BLOCK_SECTORS;
     for (unsigned iter = 0; iter < 8; ++iter) {
         u32 inodes = blocks / 4;
         if (inodes > FS_INODE_MAX) inodes = FS_INODE_MAX;
-        if (inodes < 8) inodes = 8;
+        if (inodes < 64) inodes = 64;
         u32 used = 2 + inodes * 2;
-        if (used + 16 > sectors) return;
+        if (used + 64 > sectors) return;
         u32 next = (sectors - used) / FS_BLOCK_SECTORS;
         if (next == blocks) break;
         blocks = next;
     }
     u32 inodes = blocks / 4;
     if (inodes > FS_INODE_MAX) inodes = FS_INODE_MAX;
-    if (inodes < 8) inodes = 8;
+    if (inodes < 64) inodes = 64;
     fs_inode_start = (u32)FS_BASE + 2;
     fs_inodes = inodes;
     fs_data_start = fs_inode_start + inodes * 2;
@@ -350,8 +385,9 @@ static int format(void) {
     older.generation = 1;
     older.crc = super_crc(&older);
     if (block_write(FS_BASE, &older) || block_write(FS_BASE + 1, &current)) return -K_EINVAL;
-    printk("[fs] formatted %lu KiB data, %lu blocks, %lu inodes\n",
-           (u64)fs_blocks * FS_BLOCK_BYTES / 1024, (u64)fs_blocks, (u64)fs_inodes);
+    printk("[fs] formatted: device=%lu MiB, data=%lu blocks x %lu B = %lu MiB, inodes=%lu\n",
+           (u64)data_capacity() * 512 / (1024 * 1024), (u64)fs_blocks, (u64)FS_BLOCK_BYTES,
+           (u64)fs_blocks * FS_BLOCK_BYTES / (1024 * 1024), (u64)fs_inodes);
     return 0;
 }
 
@@ -501,7 +537,7 @@ i64 file_write(struct file_handle *f, const void *src, usize len) {
         if (chunk > len - done) chunk = len - done;
         const u8 *source = in + done;
         if (logical < known) {
-            /* 改写已有块：先复制旧内容到新块，再打补丁，旧块留给回退代。 */
+            /* 改写已有块：整块覆盖直接写，否则先把旧内容整块复制到新块再打补丁。 */
             u32 previous = map_block(&next, logical);
             bool whole = within == 0 && chunk == FS_BLOCK_BYTES;
             if (!whole) {
@@ -511,7 +547,7 @@ i64 file_write(struct file_handle *f, const void *src, usize len) {
             }
             i64 block = alloc_block(0);
             if (block < 0) break;
-            u8 *buffer = cache_take((u32)block);
+            u8 *buffer = cache_take((u32)block); /* 新块先整块清零 */
             if (!whole) memcpy(buffer, page_io, FS_BLOCK_BYTES);
             memcpy(buffer + within, source, chunk);
             if (cache_flush((u32)block) || replace_block(&next, logical, (u32)block)) {
@@ -522,10 +558,9 @@ i64 file_write(struct file_handle *f, const void *src, usize len) {
         } else {
             i64 block = append_block(&next, logical);
             if (block < 0) break;
-            u8 *buffer = cache_take((u32)block);
-            memcpy(buffer + within, source, chunk);
-            if (cache_flush((u32)block)) {
-                free_block((u32)block);
+            /* 新块由 block_write_chunk 整块清零后再写，未覆盖的尾部保持全零。 */
+            if (block_write_chunk((u32)block, within, source, chunk, true)) {
+                revert_append(&next, (u32)block);
                 break;
             }
         }
@@ -533,7 +568,8 @@ i64 file_write(struct file_handle *f, const void *src, usize len) {
     }
     if (!done) return -K_ENOSPC;
     if ((u64)f->offset + done > next.size) next.size = (u32)(f->offset + done);
-    if (publish_ex(node, &next, replaced, replaced_count, false)) return (i64)done;
+    int published = publish_ex(node, &next, replaced, replaced_count, false);
+    if (published) return published; /* 元数据没落盘就不能向调用者报告写入成功 */
     f->offset += done;
     return (i64)done;
 }
@@ -567,9 +603,11 @@ static int store_file(struct vnode *node, const u8 *data, usize size) {
         if (chunk > size - done) chunk = size - done;
         i64 fresh = append_block(&next, logical);
         if (fresh < 0) return -K_ENOSPC;
-        u8 *buffer = cache_take((u32)fresh);
-        memcpy(buffer + within, data + done, chunk);
-        if (cache_flush((u32)fresh)) return -K_EINVAL;
+        /* 新块整块清零后只写有效区间，尾部不会残留任何旧数据。 */
+        if (block_write_chunk((u32)fresh, within, data + done, chunk, true)) {
+            revert_append(&next, (u32)fresh);
+            return -K_EINVAL;
+        }
         done += chunk;
     }
     next.size = (u32)size;

@@ -14,7 +14,6 @@ from qemu_session import DISK_BYTES, run_on_image
 
 FS_BASE = 16512          # 文件系统起点：换页区之后的第一个扇区
 SECTOR = 512
-BLOCK = 1024
 SUPER_MAGIC = 0x4541535446533032
 NODE_MAGIC = 0x45415354494e3033
 EXTENTS = 56
@@ -25,12 +24,12 @@ NODE_CRC_OFFSET = 508
 
 
 def geometry(raw):
-    """从超级块读出 inode 表与数据区的位置。"""
+    """从超级块读出 inode 表、数据区位置与块大小（当前为 4 KiB = 8 扇区）。"""
     fields = SUPER.unpack_from(raw, FS_BASE * SECTOR)
     magic, _generation, _version, blocks, inodes, inode_start, data_start, block_sectors, _crc = fields
-    if magic != SUPER_MAGIC or block_sectors != 2:
+    if magic != SUPER_MAGIC or block_sectors not in (2, 8):
         raise ValueError('找不到 EastOS 文件系统超级块')
-    return inodes, inode_start, data_start, blocks
+    return inodes, inode_start, data_start, blocks, block_sectors
 
 
 def node_at(raw, sector, bank):
@@ -48,7 +47,7 @@ def node_at(raw, sector, bank):
 
 
 def inode_index(raw, name):
-    inodes, inode_start, _data_start, _blocks = geometry(raw)
+    inodes, inode_start, _data_start, _blocks, _bs = geometry(raw)
     for index in range(inodes):
         for bank in (0, 1):
             node = node_at(raw, inode_start + index * 2 + bank, bank)
@@ -60,7 +59,7 @@ def inode_index(raw, name):
 def generations(raw, name):
     """返回该文件所有有效 Bank，按 generation 升序。"""
     index = inode_index(raw, name)
-    _inodes, inode_start, _data_start, _blocks = geometry(raw)
+    _inodes, inode_start, _data_start, _blocks, _bs = geometry(raw)
     found = [node for bank in (0, 1)
              if (node := node_at(raw, inode_start + index * 2 + bank, bank))]
     if not found:
@@ -69,12 +68,13 @@ def generations(raw, name):
 
 
 def content_of(raw, node):
-    _inodes, _inode_start, data_start, _blocks = geometry(raw)
+    _inodes, _inode_start, data_start, _blocks, block_sectors = geometry(raw)
+    block_bytes = block_sectors * SECTOR
     out = bytearray()
     for start, count in node['extents']:
         for index in range(count):
-            offset = (data_start + (start + index) * 2) * SECTOR
-            out += raw[offset:offset + BLOCK]
+            offset = (data_start + (start + index) * block_sectors) * SECTOR
+            out += raw[offset:offset + block_bytes]
     return bytes(out[:node['size']])
 
 
@@ -165,7 +165,7 @@ def main():
         boot(worker_disk, ('checkpoint /worker', 0))
         assert contents(worker_disk, b'worker') == original
         raw = worker_disk.read_bytes()
-        _inodes, inode_start, _data_start, _blocks = geometry(raw)
+        _inodes, inode_start, _data_start, _blocks, _bs = geometry(raw)
         index = inode_index(raw, b'worker')
         damaged_banks = [inode_start + index * 2, inode_start + index * 2 + 1]
         with worker_disk.open('r+b') as stream:
