@@ -34,7 +34,7 @@ static void explain_run(const char *name) {
 /* 把串口输入的一条完整命令分派给对应子系统。 */
 static void execute(char *line) {
     if (!strcmp(line, "help"))
-        printk("help info mem test trap run <hello|file.elf> explain <file.elf> checkpoint <path> restore <path> unwrite <path> recoveras <source> <new-path> schedbench <cpu|blocking> membench <alloc|mixed|sequential> procbench <file.elf> memreclaim memobserve <file.elf> memobserve-single <file.elf> diskbench <seq|rand4|rand8|mixed|soak> halt\n");
+        printk("help info mem fsinfo test trap run <hello|file.elf> explain <file.elf> checkpoint <path> restore <path> unwrite <path> recoveras <source> <new-path> schedbench <cpu|blocking> membench <alloc|mixed|sequential> procbench <file.elf> memreclaim memobserve <file.elf> memobserve-single <file.elf> diskbench <seq|rand4|rand8|mixed|soak> halt\n");
     else if (strlen(line) > 11 && !memcmp(line, "checkpoint ", 11))
         printk("[checkpoint] result=%d\n", vfs_checkpoint(line + 11));
     else if (strlen(line) > 8 && !memcmp(line, "unwrite ", 8))
@@ -67,6 +67,7 @@ static void execute(char *line) {
     } else if (!strcmp(line, "mem"))
         printk("free pages=%lu, page size=%lu, managed start=%p\n",
                page_free_count(), PAGE_SIZE, (void *)page_managed_begin());
+    else if (!strcmp(line, "fsinfo")) vfs_info();
     else if (!strcmp(line, "test")) selftest_run();
 #ifdef EASTOS_COMPARE_RAW
     else if (strlen(line) > 8 && !memcmp(line, "cmpdisk ", 8))
