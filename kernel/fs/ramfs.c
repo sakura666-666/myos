@@ -111,15 +111,15 @@ static int persist(struct vnode *slot,struct vnode *next) {
 #define DYN_SUPER 16512UL
 #define DYN_IBITMAP 16513UL
 #define DYN_BBITMAP 16514UL
-#define DYN_BBITMAP_SECTORS 8
-#define DYN_ITABLE 16522UL
-#define DYN_ITABLE_SECTORS 64
-#define DYN_DTABLE 16586UL
+#define DYN_BBITMAP_SECTORS 64
+#define DYN_ITABLE 16578UL
+#define DYN_ITABLE_SECTORS 256
+#define DYN_DTABLE 16834UL
 #define DYN_DTABLE_SECTORS 64
-#define DYN_DATA 16656UL
+#define DYN_DATA 16904UL
 #define DYN_INODES 1024
-#define DYN_BLOCKS_MAX 32768
-#define DYN_PTRS 2048
+#define DYN_BLOCKS_MAX 262144
+#define DYN_PTRS 1024
 #define DYN_MAGIC 0x4541535446533035UL
 
 struct dyn_super {
@@ -131,13 +131,13 @@ _Static_assert(sizeof(struct dyn_super) == 512, "dynamic superblock");
 
 struct dinode {
     u32 size;
-    u16 direct[4];
-    u16 ind1, ind2;
+    u32 direct[20];
+    u32 ind1, ind2;
     u16 flags;
     u16 reserved;
-    u8 padding[12];
+    u8 padding[32];
 };
-_Static_assert(sizeof(struct dinode) == 32, "dynamic inode");
+_Static_assert(sizeof(struct dinode) == 128, "dynamic inode");
 
 struct dentry {
     char name[28];
@@ -159,7 +159,7 @@ static u32 dyn_data_blocks;
 static u64 dyn_data_start;
 static u32 dyn_hint;
 
-static u64 dyn_sector(u16 block) {
+static u64 dyn_sector(u32 block) {
     return dyn_data_start + (u64)block * (PAGE_SIZE / 512);
 }
 
@@ -175,9 +175,9 @@ static void bit_clear(u8 *map, u32 bit) {
 
 static int dyn_sync_inode(u16 ino) {
     u8 buf[512];
-    u32 base = (ino / 16) * 16;
+    u32 base = (ino / 4) * 4;
     memcpy(buf, &dinodes[base], sizeof(buf));
-    return block_write(DYN_ITABLE + ino / 16, buf);
+    return block_write(DYN_ITABLE + ino / 4, buf);
 }
 static int dyn_sync_dentry(u32 slot) {
     u8 buf[512];
@@ -252,47 +252,47 @@ static i64 dyn_alloc_block(bool zero) {
         bit_set(block_bitmap, block);
         if (dyn_sync_bbitmap(block)) return -K_EINVAL;
         dyn_hint = (block + 1) % dyn_data_blocks;
-        if (zero && swap_zero_range(dyn_sector((u16)block), PAGE_SIZE)) return -K_EINVAL;
+        if (zero && swap_zero_range(dyn_sector(block), PAGE_SIZE)) return -K_EINVAL;
         return block;
     }
     return -K_ENOSPC;
 }
 
-static void dyn_free_block(u16 block) {
+static void dyn_free_block(u32 block) {
     if (!block || block >= dyn_data_blocks) return;
     bit_clear(block_bitmap, block);
     dyn_sync_bbitmap(block);
     if (block < dyn_hint) dyn_hint = block;
 }
 
-static i64 dyn_block(u16 ino, u32 logical, bool create, u16 *out) {
+static i64 dyn_block(u16 ino, u32 logical, bool create, u32 *out) {
     struct dinode *ip = &dinodes[ino];
     *out = 0;
-    if (logical < 4) {
+    if (logical < 20) {
         if (!ip->direct[logical]) {
             if (!create) return 0;
             i64 block = dyn_alloc_block(false);
             if (block < 0) return block;
-            ip->direct[logical] = (u16)block;
+            ip->direct[logical] = (u32)block;
         }
         *out = ip->direct[logical];
         return 0;
     }
-    logical -= 4;
+    logical -= 20;
     if (logical < DYN_PTRS) {
         if (!ip->ind1) {
             if (!create) return 0;
             i64 block = dyn_alloc_block(true);
             if (block < 0) return block;
-            ip->ind1 = (u16)block;
+            ip->ind1 = (u32)block;
         }
         if (swap_transfer_page(dyn_sector(ip->ind1), dyn_map, false)) return -K_EINVAL;
-        u16 *map = (u16 *)dyn_map;
+        u32 *map = (u32 *)dyn_map;
         if (!map[logical]) {
             if (!create) return 0;
             i64 block = dyn_alloc_block(false);
             if (block < 0) return block;
-            map[logical] = (u16)block;
+            map[logical] = (u32)block;
             if (swap_transfer_page(dyn_sector(ip->ind1), dyn_map, true)) return -K_EINVAL;
         }
         *out = map[logical];
@@ -304,26 +304,26 @@ static i64 dyn_block(u16 ino, u32 logical, bool create, u16 *out) {
         if (!create) return 0;
         i64 block = dyn_alloc_block(true);
         if (block < 0) return block;
-        ip->ind2 = (u16)block;
+        ip->ind2 = (u32)block;
     }
     if (swap_transfer_page(dyn_sector(ip->ind2), dyn_map, false)) return -K_EINVAL;
-    u16 *map2 = (u16 *)dyn_map;
+    u32 *map2 = (u32 *)dyn_map;
     u32 first = logical / DYN_PTRS, second = logical % DYN_PTRS;
     if (!map2[first]) {
         if (!create) return 0;
         i64 block = dyn_alloc_block(true);
         if (block < 0) return block;
-        map2[first] = (u16)block;
+        map2[first] = (u32)block;
         if (swap_transfer_page(dyn_sector(ip->ind2), dyn_map, true)) return -K_EINVAL;
     }
-    u16 ind = map2[first];
+    u32 ind = map2[first];
     if (swap_transfer_page(dyn_sector(ind), dyn_map, false)) return -K_EINVAL;
-    u16 *map1 = (u16 *)dyn_map;
+    u32 *map1 = (u32 *)dyn_map;
     if (!map1[second]) {
         if (!create) return 0;
         i64 block = dyn_alloc_block(false);
         if (block < 0) return block;
-        map1[second] = (u16)block;
+        map1[second] = (u32)block;
         if (swap_transfer_page(dyn_sector(ind), dyn_map, true)) return -K_EINVAL;
     }
     *out = map1[second];
@@ -341,7 +341,7 @@ static i64 dyn_read_bytes(u16 ino, usize offset, void *dst, usize len) {
         usize within = (offset + done) % PAGE_SIZE;
         usize chunk = PAGE_SIZE - within;
         if (chunk > len - done) chunk = len - done;
-        u16 block = 0;
+        u32 block = 0;
         i64 rc = dyn_block(ino, logical, false, &block);
         if (rc) return done ? (i64)done : rc;
         if (!block) {
@@ -366,7 +366,7 @@ static i64 dyn_write_bytes(u16 ino, usize offset, const void *src, usize len) {
         usize within = (offset + done) % PAGE_SIZE;
         usize chunk = PAGE_SIZE - within;
         if (chunk > len - done) chunk = len - done;
-        u16 block = 0;
+        u32 block = 0;
         i64 rc = dyn_block(ino, logical, true, &block);
         if (rc) return done ? (i64)done : rc;
         u64 sector = dyn_sector(block);
@@ -387,11 +387,11 @@ static i64 dyn_write_bytes(u16 ino, usize offset, const void *src, usize len) {
 
 static void dyn_remove(u16 ino) {
     struct dinode *ip = &dinodes[ino];
-    for (unsigned i = 0; i < 4; ++i)
+    for (unsigned i = 0; i < 20; ++i)
         if (ip->direct[i]) dyn_free_block(ip->direct[i]);
     if (ip->ind1) {
         if (!swap_transfer_page(dyn_sector(ip->ind1), dyn_map, false)) {
-            u16 *map = (u16 *)dyn_map;
+            u32 *map = (u32 *)dyn_map;
             for (unsigned i = 0; i < DYN_PTRS; ++i)
                 if (map[i]) dyn_free_block(map[i]);
         }
@@ -399,12 +399,12 @@ static void dyn_remove(u16 ino) {
     }
     if (ip->ind2) {
         if (!swap_transfer_page(dyn_sector(ip->ind2), dyn_map, false)) {
-            u16 *map2 = (u16 *)dyn_map;
+            u32 *map2 = (u32 *)dyn_map;
             for (unsigned i = 0; i < DYN_PTRS; ++i) {
                 if (!map2[i]) continue;
-                u16 ind = map2[i];
+                u32 ind = map2[i];
                 if (!swap_transfer_page(dyn_sector(ind), dyn_map2, false)) {
-                    u16 *map1 = (u16 *)dyn_map2;
+                    u32 *map1 = (u32 *)dyn_map2;
                     for (unsigned j = 0; j < DYN_PTRS; ++j)
                         if (map1[j]) dyn_free_block(map1[j]);
                 }
