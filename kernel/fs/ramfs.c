@@ -1,20 +1,22 @@
-/* 数据盘文件系统：按需分配块，容量跟随设备可用空间，不写死文件数、文件大小或区块上限。
+/* 数据盘文件系统：按需分配块，容量跟随设备可用空间，支持多级目录与完整文件操作。
  *
  * 空间布局（扇区 512 B，数据块 4 KiB = 8 扇区，与换页共用一个整页传输路径）：
  *   [96, 102)         恢复点（2 个 Bank × 3 扇区，每份 ≤ 1 KiB，沿用原布局）
  *   [128, 16512)      换页区（见 SWAP_SECTOR，由进程/换页子系统决定）
  *   [16512, 设备容量) 本文件系统：超级块 2 扇区 + inode 表 + 数据块
  *   唯一例外是扇区 65535 带 `EASTOS-DISKBENCH-SCRATCH-V1` 签名的 64 MiB 裸盘基准镜像：
- *   [65535, 131072) 保留给带签名的裸盘压测，文件区上界退到 65536。其它任何容量的数据盘
- *   （包括没有签名的普通 64 MiB 盘）都一直用到容量末尾。
+ *   [65535, 131072) 保留给带签名的裸盘压测，文件区上界退到 65536。
  *
- * 与旧实现的区别：
- *   1. 文件数量按容量折算（每 4 个数据块配 1 个 inode，上限由静态元数据区 1 MiB 决定）；
- *   2. 文件数据以 4 KiB 块按需分配，最多 56 段 extent，写多少占多少；
- *   3. 空闲块位图不落盘，挂载时由 inode 的 extent 重建，杜绝位图与元数据不一致；
- *   4. 每个 inode 有奇偶两个 Bank：新增/改写块先落到新块，再发布元数据，
- *      崩溃时回退到另一个 Bank 的 extent 列表，旧版本数据仍然完整可读；
- *   5. 块缓存固定 256 行 × 4 KiB = 1 MiB 上限，文件数据不经内核大数组常驻。
+ * 结构不变量：
+ *   1. inode 0 固定是根目录（parent = FS_ROOT_PARENT），其余 inode 用 parent 串成目录树；
+ *      目录本身不占数据块，子项靠扫描 inode 的 parent 字段得到，因此改名/移动只改一个字段；
+ *   2. 文件数据以 4 KiB 块按需分配，最多 56 段 extent；`extent.start == 0` 表示一段空洞，
+ *      不占空间，读取时按全零返回（seek 越过文件尾再写就产生这种洞）；
+ *   3. 空闲块位图不落盘，挂载时由 inode 的 extent 重建；
+ *   4. 每个 inode 有奇偶两个 Bank（512 B，CRC32）：新块先写、元数据后发布，崩溃可回退；
+ *   5. 块缓存固定 256 行 × 4 KiB = 1 MiB，文件数据不经内核大数组常驻；
+ *   6. 删除采用"先标记后回收"：还有打开句柄时只置 DELETED，最后一个句柄关闭（或进程退出
+ *      自动关闭）时才释放数据块并清空两个 Bank，避免把正在被读的数据抽走。
  */
 
 #include <console/printk.h>
@@ -34,10 +36,14 @@
 #define FS_BLOCK_MAX       2097152UL                       /* 位图 256 KiB，覆盖 8 GiB 数据区 */
 #define FS_CACHE_LINES     256                             /* 固定 1 MiB 块缓存 */
 #define FS_RETIRED_MAX     16
-#define FS_VERSION         2U
+#define FS_VERSION         3U
 #define FS_SB_MAGIC        0x4541535446533032UL /* "EASTFS02" */
 #define FS_NODE_MAGIC      0x45415354494e3033UL /* "EASTIN03" */
-#define FS_USED            1U
+#define FS_NAME_MAX        32
+#define FS_PATH_MAX        128
+#define FS_ROOT_PARENT     0xffffU
+
+enum { FS_FLAG_USED = 1U, FS_FLAG_DIR = 2U, FS_FLAG_DELETED = 4U };
 
 _Static_assert(FS_BASE == 16512, "文件区必须紧接换页区");
 _Static_assert(FS_BLOCK_BYTES == FS_BLOCK_SECTORS * 512, "块大小必须与扇区数一致");
@@ -45,7 +51,7 @@ _Static_assert(FS_BLOCK_BYTES == 4096, "块缓存与换页共用 4 KiB 整页传
 _Static_assert(FS_CACHE_LINES * FS_BLOCK_BYTES <= 2UL * 1024 * 1024, "块缓存必须有固定上限");
 _Static_assert(FS_BLOCK_MAX <= 0xffffffffUL / FS_BLOCK_SECTORS, "块号不得溢出 u32 扇区号");
 
-/* 一段逻辑连续的数据块。 */
+/* 一段逻辑连续的数据块；start == 0 表示空洞。 */
 struct extent {
     u32 start, count;
 };
@@ -56,9 +62,9 @@ struct vnode {
     u64 generation;
     u32 size;
     u32 flags;
-    char name[32];
+    char name[FS_NAME_MAX];
     u16 extents;
-    u16 reserved;
+    u16 parent;
     struct extent ext[FS_EXTENTS];
     u32 crc;
 };
@@ -79,6 +85,7 @@ struct superblock {
 _Static_assert(sizeof(struct superblock) == 512, "超级块必须正好占一个扇区");
 
 static struct vnode nodes[FS_INODE_MAX];
+static u16 open_count[FS_INODE_MAX];
 static u8 block_map[FS_BLOCK_MAX / 8];
 static u32 fs_blocks, fs_inodes, fs_inode_start, fs_data_start;
 static u32 fs_free, alloc_hint;
@@ -161,19 +168,31 @@ static int block_write_chunk(u32 block, usize within, const void *src, usize len
     return cache_flush(block);
 }
 
+/* 逻辑块总数（含空洞，因此等于文件可寻址的块数）。 */
 static u32 logical_blocks(const struct vnode *node) {
     u32 total = 0;
     for (u32 i = 0; i < node->extents; ++i) total += node->ext[i].count;
     return total;
 }
 
+/* 逻辑块 -> 物理块；0 表示空洞或超出文件尾。 */
 static u32 map_block(const struct vnode *node, u32 logical) {
     u32 base = 0;
     for (u32 i = 0; i < node->extents; ++i) {
-        if (logical < base + node->ext[i].count) return node->ext[i].start + (logical - base);
+        if (logical < base + node->ext[i].count) {
+            if (!node->ext[i].start) return 0; /* 洞 */
+            return node->ext[i].start + (logical - base);
+        }
         base += node->ext[i].count;
     }
     return 0;
+}
+
+static u32 real_blocks(const struct vnode *node) {
+    u32 total = 0;
+    for (u32 i = 0; i < node->extents; ++i)
+        if (node->ext[i].start) total += node->ext[i].count;
+    return total;
 }
 
 static i64 alloc_block(u32 prefer) {
@@ -195,7 +214,7 @@ static i64 alloc_block(u32 prefer) {
 }
 
 static void free_block(u32 block) {
-    /* 0 号块保留为"无块"哨兵，任何 extent 都不会引用它。 */
+    /* 0 号块保留为"无块"哨兵，洞也不会引用它。 */
     if (!block || block >= fs_blocks || !bit_test(block_map, block)) return;
     bit_clear(block_map, block);
     ++fs_free;
@@ -203,35 +222,47 @@ static void free_block(u32 block) {
 }
 
 static void free_extents(struct vnode *node) {
-    for (u32 i = 0; i < node->extents; ++i)
+    for (u32 i = 0; i < node->extents; ++i) {
+        if (!node->ext[i].start) continue; /* 洞没有占用块 */
         for (u32 n = 0; n < node->ext[i].count; ++n) free_block(node->ext[i].start + n);
+    }
     node->extents = 0;
+    node->size = 0;
 }
 
-/* 在文件末尾追加一个数据块；正常顺序写只会延长最后一个 extent。 */
+/* 在末尾追加一段（真实块或洞）；能合并就合并。 */
+static bool append_extent(struct vnode *node, u32 start, u32 count) {
+    u32 index = node->extents;
+    if (index && !start && !node->ext[index - 1].start) {
+        node->ext[index - 1].count += count;
+        return true;
+    }
+    if (index && start && node->ext[index - 1].start &&
+        node->ext[index - 1].start + node->ext[index - 1].count == start) {
+        node->ext[index - 1].count += count;
+        return true;
+    }
+    if (index >= FS_EXTENTS) return false;
+    node->ext[node->extents++] = (struct extent){start, count};
+    return true;
+}
+
+/* 在文件末尾顺序追加一个真实块（store_file 专用，不产生洞）。 */
 static i64 append_block(struct vnode *node, u32 logical) {
     if (logical != logical_blocks(node)) return -K_EINVAL;
+    u32 total = logical_blocks(node);
     u32 prefer = 0;
-    u32 count = logical_blocks(node);
-    if (count) {
-        u32 previous = map_block(node, count - 1);
-        if (previous + 1 < fs_blocks) prefer = previous + 1;
-    }
+    if (total && map_block(node, total - 1) + 1 < fs_blocks) prefer = map_block(node, total - 1) + 1;
     i64 block = alloc_block(prefer);
     if (block < 0) return block;
-    u32 index = node->extents;
-    if (index && node->ext[index - 1].start + node->ext[index - 1].count == (u32)block)
-        ++node->ext[index - 1].count;
-    else if (index < FS_EXTENTS)
-        node->ext[node->extents++] = (struct extent){(u32)block, 1};
-    else {
+    if (!append_extent(node, (u32)block, 1)) {
         free_block((u32)block);
         return -K_ENOSPC;
     }
     return block;
 }
 
-/* 把某个逻辑块改指向新块；必要时把原 extent 一分为三。 */
+/* 把某个逻辑块改指向新块；必要时把原 extent 一分为三（洞同样适用）。 */
 static int replace_block(struct vnode *node, u32 logical, u32 block) {
     u32 base = 0;
     for (u32 i = 0; i < node->extents; ++i) {
@@ -258,15 +289,23 @@ static int replace_block(struct vnode *node, u32 logical, u32 block) {
     return -K_ENOSPC;
 }
 
-/* 撤销刚刚追加的块：块写失败时必须把 extent 和位图一起回滚，不能留下悬空引用。 */
+/* 把一个新块放到逻辑位置：覆盖已有块、补空洞或顺序追加。 */
+static int place_block(struct vnode *node, u32 logical, u32 block) {
+    u32 total = logical_blocks(node);
+    if (logical < total) return replace_block(node, logical, block);
+    if (logical > total) {
+        /* 用一段洞填平 [total, logical)，洞不占磁盘空间。 */
+        if (!append_extent(node, 0, logical - total)) return -K_ENOSPC;
+    }
+    if (!append_extent(node, block, 1)) return -K_ENOSPC;
+    return 0;
+}
+
+/* 撤销刚追加的块：写失败时必须把 extent 与位图一起回滚。 */
 static void revert_append(struct vnode *node, u32 block) {
     u32 index = node->extents;
-    if (!index) {
-        free_block(block);
-        return;
-    }
-    if (node->ext[index - 1].count > 1) --node->ext[index - 1].count;
-    else --node->extents;
+    if (index && node->ext[index - 1].start == block && node->ext[index - 1].count == 1) --node->extents;
+    else if (index && node->ext[index - 1].start == block) --node->ext[index - 1].count;
     free_block(block);
 }
 
@@ -284,11 +323,9 @@ static int publish_ex(struct vnode *slot, struct vnode *next, const u32 *old, u3
     u64 sector = (u64)fs_inode_start + (u64)index * 2 + (generation % 2);
     if (block_write(sector, next)) return -K_EINVAL;
     *slot = *next;
-    /* 上一个 generation 的旧块现在已无可回退引用，可以释放。 */
     for (u32 i = 0; i < retired_count[index]; ++i) free_block(retired[index][i]);
     retired_count[index] = 0;
     if (force) {
-        /* 整文件重写：另一个 Bank 的 extent 将悬空，抹掉它并立即回收旧版本。 */
         static const u8 empty[512];
         u64 other = (u64)fs_inode_start + (u64)index * 2 + ((generation + 1) % 2);
         if (block_write(other, empty)) return -K_EINVAL;
@@ -305,14 +342,31 @@ static int publish(struct vnode *slot, struct vnode *next) {
     return publish_ex(slot, next, NULL, 0, false);
 }
 
+/* 回收一个 inode：释放数据块、清空两个 Bank，重启后不会再读到它。 */
+static void erase_node(u32 index) {
+    if (index >= fs_inodes) return;
+    free_extents(&nodes[index]);
+    for (u32 i = 0; i < retired_count[index]; ++i) free_block(retired[index][i]);
+    retired_count[index] = 0;
+    open_count[index] = 0;
+    static const u8 empty[512];
+    u64 base = (u64)fs_inode_start + (u64)index * 2;
+    block_write(base, empty);
+    block_write(base + 1, empty);
+    memset(&nodes[index], 0, sizeof(nodes[index]));
+}
+
 static bool node_valid(const struct vnode *node, unsigned bank) {
     if (node->magic != FS_NODE_MAGIC || !node->generation ||
         (node->generation & 1U) != bank) return false;
     if (node->extents > FS_EXTENTS) return false;
     u32 total = 0;
     for (u32 i = 0; i < node->extents; ++i) {
-        if (!node->ext[i].count || node->ext[i].start >= fs_blocks ||
-            node->ext[i].count > fs_blocks - node->ext[i].start) return false;
+        if (!node->ext[i].count) return false;
+        if (node->ext[i].start) {
+            if (node->ext[i].start >= fs_blocks ||
+                node->ext[i].count > fs_blocks - node->ext[i].start) return false;
+        }
         total += node->ext[i].count;
     }
     if (node->size > (u64)total * FS_BLOCK_BYTES) return false;
@@ -368,7 +422,7 @@ static int read_super(unsigned copy, struct superblock *super) {
     return 0;
 }
 
-/* 空盘或旧格式盘：写两份超级块；inode 区保持原样，避免误删仍然有效的 inode。 */
+/* 空盘或旧格式盘：写两份超级块并把 inode 区清零，避免旧版本残留被误读。 */
 static int format(void) {
     struct superblock current = {
         .magic = FS_SB_MAGIC,
@@ -384,6 +438,14 @@ static int format(void) {
     struct superblock older = current;
     older.generation = 1;
     older.crc = super_crc(&older);
+    /* inode 区（含两个 Bank）整段清零，最多 4 MiB，按 64 KiB 批量写。 */
+    u64 first = fs_inode_start, last = (u64)fs_inode_start + (u64)fs_inodes * 2;
+    while (first < last) {
+        u32 chunk = (u32)(last - first);
+        if (chunk > PAGE_BLOCK_SIZE / 512) chunk = PAGE_BLOCK_SIZE / 512;
+        if (swap_zero_range(first, chunk * 512)) return -K_EINVAL;
+        first += chunk;
+    }
     if (block_write(FS_BASE, &older) || block_write(FS_BASE + 1, &current)) return -K_EINVAL;
     printk("[fs] formatted: device=%lu MiB, data=%lu blocks x %lu B = %lu MiB, inodes=%lu\n",
            (u64)data_capacity() * 512 / (1024 * 1024), (u64)fs_blocks, (u64)FS_BLOCK_BYTES,
@@ -395,6 +457,7 @@ static int format(void) {
 static int load_inodes(void) {
     static const struct vnode empty;
     memset(nodes, 0, sizeof(nodes));
+    memset(open_count, 0, sizeof(open_count));
     memset(retired_count, 0, sizeof(retired_count));
     memset(block_map, 0, sizeof(block_map));
     fs_free = fs_blocks - 1;
@@ -416,21 +479,32 @@ static int load_inodes(void) {
                 if (candidate.generation <= best.generation) continue;
                 best = candidate;
             }
-            if (!(best.flags & FS_USED)) {
+            if (!(best.flags & FS_FLAG_USED)) {
                 /* 有内容却没有任何有效 Bank：保守地认为这个槽可能藏着文件。 */
                 if (occupied) unreadable = true;
                 continue;
             }
+            if (base + i == 0) {
+                if (!(best.flags & FS_FLAG_DIR) || best.parent != FS_ROOT_PARENT)
+                    best.flags |= FS_FLAG_DELETED;
+            } else if (best.parent >= fs_inodes) {
+                best.flags |= FS_FLAG_DELETED; /* 父目录不存在：隐藏，避免挂到错的树上 */
+            }
             nodes[base + i] = best;
-            for (u32 e = 0; e < best.extents; ++e)
+            for (u32 e = 0; e < best.extents; ++e) {
+                if (!best.ext[e].start) continue;
                 for (u32 n = 0; n < best.ext[e].count; ++n) {
                     u32 block = best.ext[e].start + n;
                     if (bit_test(block_map, block)) continue;
                     bit_set(block_map, block);
                     --fs_free;
                 }
+            }
         }
     }
+    /* 上次崩溃在"标记删除"和"回收"之间：这里补完回收。 */
+    for (u32 i = 0; i < fs_inodes; ++i)
+        if (nodes[i].flags & FS_FLAG_DELETED) erase_node(i);
     return 0;
 }
 
@@ -439,55 +513,212 @@ int vfs_init(void) {
     u64 capacity = data_capacity();
     if (!capacity) return -K_EINVAL;
     geometry(capacity);
-    if (fs_blocks < 32 || fs_inodes < 8) return -K_EINVAL;
+    if (fs_blocks < 32 || fs_inodes < 64) return -K_EINVAL;
     struct superblock newer, older;
     int a = read_super(0, &newer);
     int b = read_super(1, &older);
     if (a && b && format()) return -K_EINVAL;
     if (load_inodes()) return -K_EINVAL;
+    if (!(nodes[0].flags & FS_FLAG_USED) || !(nodes[0].flags & FS_FLAG_DIR)) {
+        struct vnode root;
+        memset(&root, 0, sizeof(root));
+        root.flags = FS_FLAG_USED | FS_FLAG_DIR;
+        root.parent = FS_ROOT_PARENT;
+        if (publish(&nodes[0], &root)) return -K_EINVAL;
+    }
     mounted = true;
     return 0;
 }
 
-/* 统一处理按名查找和创建，调用者通过 create 决定缺失文件的行为。 */
-static int open_node(const char *path, struct vnode **result, bool create) {
-    if (vfs_init()) return -K_EINVAL;
-    if (!result) return -K_EINVAL;
-    *result = NULL;
-    if (!path || path[0] != '/') return -K_EINVAL;
-    usize length = strlen(path);
-    if (length < 2 || length > sizeof(nodes[0].name)) return -K_EINVAL;
-    for (usize i = 1; i < length; ++i)
-        if (path[i] == '/') return -K_EINVAL;
-    for (u32 i = 0; i < fs_inodes; ++i) {
-        if (!(nodes[i].flags & FS_USED)) continue;
-        if (!strcmp(nodes[i].name, path + 1)) {
-            *result = &nodes[i];
+/* ---- 目录树 ---------------------------------------------------------- */
+
+/* 在父目录下按名字找子项；DELETED 的项对查找不可见。 */
+static int child_lookup(u16 parent, const char *name, u16 *out) {
+    for (u32 i = 1; i < fs_inodes; ++i) {
+        if (!(nodes[i].flags & FS_FLAG_USED) || (nodes[i].flags & FS_FLAG_DELETED)) continue;
+        if (nodes[i].parent != parent) continue;
+        if (!strcmp(nodes[i].name, name)) {
+            *out = (u16)i;
             return 0;
         }
     }
-    /* 有坏槽时不敢断定名字不存在，也不覆盖可能属于它的数据。 */
+    /* 有坏 inode 时不敢断定名字不存在，避免新文件静默覆写待排查的槽。 */
+    return unreadable ? -K_EINVAL : -K_ENOENT;
+}
+
+static bool dir_has_children(u16 index) {
+    for (u32 i = 1; i < fs_inodes; ++i)
+        if ((nodes[i].flags & (FS_FLAG_USED | FS_FLAG_DELETED)) == FS_FLAG_USED &&
+            nodes[i].parent == index) return true;
+    return false;
+}
+
+static bool name_ok(const char *name) {
+    usize length = strlen(name);
+    if (!length || length >= FS_NAME_MAX) return false;
+    if (!strcmp(name, ".") || !strcmp(name, "..")) return false;
+    return true;
+}
+
+/* 绝对路径 -> inode 下标；"/" 是根。不接受空段、".."、"~" 与尾部斜杠。 */
+static int resolve(const char *path, u16 *out) {
+    if (!path || path[0] != '/') return -K_EINVAL;
+    usize length = strlen(path);
+    if (!length || length >= FS_PATH_MAX) return -K_EINVAL;
+    u16 current = 0;
+    const char *p = path + 1;
+    if (!*p) {
+        *out = 0;
+        return 0;
+    }
+    while (*p) {
+        char name[FS_NAME_MAX];
+        usize n = 0;
+        while (*p && *p != '/') {
+            if (n + 1 >= sizeof(name)) return -K_EINVAL;
+            name[n++] = *p++;
+        }
+        name[n] = 0;
+        if (!name_ok(name)) return -K_EINVAL;
+        if (!(nodes[current].flags & FS_FLAG_DIR)) return -K_ENOTDIR;
+        int rc = child_lookup(current, name, &current);
+        if (rc) return rc;
+        if (*p == '/') {
+            ++p;
+            if (!*p) return -K_EINVAL; /* 尾部斜杠 */
+        }
+    }
+    *out = current;
+    return 0;
+}
+
+/* 绝对路径 -> 父目录 + 最后一段名字；父目录必须存在且是目录。 */
+static int resolve_parent(const char *path, u16 *parent, char *leaf) {
+    if (!path || path[0] != '/') return -K_EINVAL;
+    usize length = strlen(path);
+    if (length < 2 || length >= FS_PATH_MAX) return -K_EINVAL;
+    if (path[length - 1] == '/') return -K_EINVAL;
+    usize last = 0;
+    for (usize i = 0; i < length; ++i)
+        if (path[i] == '/') last = i;
+    usize name_length = length - last - 1;
+    if (!name_length || name_length >= FS_NAME_MAX) return -K_EINVAL;
+    memcpy(leaf, path + last + 1, name_length + 1);
+    if (!name_ok(leaf)) return -K_EINVAL;
+    if (!last) {
+        *parent = 0;
+    } else {
+        char parent_path[FS_PATH_MAX];
+        memcpy(parent_path, path, last);
+        parent_path[last] = 0;
+        int rc = resolve(parent_path, parent);
+        if (rc) return rc;
+    }
+    if (!(nodes[*parent].flags & FS_FLAG_DIR)) return -K_ENOTDIR;
+    return 0;
+}
+
+/* 在指定目录里创建一个空 inode（文件或目录）。 */
+static int create_node(u16 parent, const char *name, u32 kind, u16 *out) {
     if (unreadable) return -K_EINVAL;
-    if (!create) return -K_ENOENT;
-    for (u32 i = 0; i < fs_inodes; ++i) {
-        if (nodes[i].flags & FS_USED) continue;
+    for (u32 i = 1; i < fs_inodes; ++i) {
+        if (nodes[i].flags) continue;
         struct vnode fresh;
         memset(&fresh, 0, sizeof(fresh));
-        fresh.flags = FS_USED;
-        memcpy(fresh.name, path + 1, length);
+        fresh.flags = FS_FLAG_USED | kind;
+        fresh.parent = parent;
+        memcpy(fresh.name, name, strlen(name) + 1);
         if (publish(&nodes[i], &fresh)) return -K_EINVAL;
-        *result = &nodes[i];
+        *out = (u16)i;
         return 0;
     }
     return -K_ENOSPC;
 }
 
+/* ---- 打开 / 关闭 / 读写 ---------------------------------------------- */
+
+int vfs_open_mode(const char *path, u32 mode, struct file_handle *file) {
+    if (vfs_init()) return -K_EINVAL;
+    if (!file) return -K_EINVAL;
+    u16 parent, index;
+    char leaf[FS_NAME_MAX];
+    int rc = resolve_parent(path, &parent, leaf);
+    if (rc) return rc;
+    rc = child_lookup(parent, leaf, &index);
+    bool existed = rc == 0;
+    if (rc && rc != -K_ENOENT) return rc;
+    if (existed) {
+        if (nodes[index].flags & FS_FLAG_DIR) return -K_EISDIR;
+        if (mode == VFS_OPEN_EXCL) return -K_EEXIST;
+        if (mode == VFS_OPEN_TRUNC) {
+            struct vnode next = nodes[index];
+            u32 old[FS_RETIRED_MAX];
+            u32 old_count = 0;
+            bool force = real_blocks(&nodes[index]) > FS_RETIRED_MAX;
+            if (!force)
+                for (u32 e = 0; e < nodes[index].extents; ++e) {
+                    if (!nodes[index].ext[e].start) continue;
+                    for (u32 n = 0; n < nodes[index].ext[e].count; ++n)
+                        old[old_count++] = nodes[index].ext[e].start + n;
+                }
+            next.extents = 0;
+            next.size = 0;
+            if (publish_ex(&nodes[index], &next, old, old_count, force)) return -K_EINVAL;
+        }
+    } else {
+        if (mode == VFS_OPEN_EXISTING) return -K_ENOENT;
+        rc = create_node(parent, leaf, 0, &index);
+        if (rc) return rc;
+    }
+    if (open_count[index] == 0xffff) return -K_ENOSPC;
+    ++open_count[index];
+    *file = (struct file_handle){
+        .node = &nodes[index],
+        .offset = mode == VFS_OPEN_APPEND ? nodes[index].size : 0,
+        .flags = mode == VFS_OPEN_APPEND ? VFS_HANDLE_APPEND : 0,
+        .index = index,
+    };
+    return 0;
+}
+
+int vfs_close(struct file_handle *file) {
+    if (!file || !file->node) return -K_EBADF;
+    u32 index = file->index;
+    if (index < fs_inodes && open_count[index]) --open_count[index];
+    if (index < fs_inodes && (nodes[index].flags & FS_FLAG_DELETED) && !open_count[index])
+        erase_node(index);
+    *file = (struct file_handle){0};
+    return 0;
+}
+
+/* 进程退出时由内核调用：自动关闭所有句柄，顺带完成 unlink 的延迟回收。 */
+void vfs_release_all(struct file_handle *files, unsigned count) {
+    for (unsigned i = 0; i < count; ++i)
+        if (files[i].node) vfs_close(&files[i]);
+}
+
+i64 vfs_seek(struct file_handle *file, i64 offset, u32 whence) {
+    if (!file || !file->node) return -K_EBADF;
+    if (!(file->node->flags & FS_FLAG_USED) || (file->node->flags & FS_FLAG_DIR)) return -K_EBADF;
+    i64 base;
+    if (whence == 0) base = 0;                                  /* SEEK_SET */
+    else if (whence == 1) base = (i64)file->offset;             /* SEEK_CUR */
+    else if (whence == 2) base = (i64)file->node->size;         /* SEEK_END */
+    else return -K_EINVAL;
+    i64 next = base + offset;
+    if (next < 0 || next > 0xffffffffLL) return -K_EINVAL;      /* 负偏移与超过 u32 size 都拒绝 */
+    file->offset = (usize)next;
+    return next;                                                /* 64 位，不做 int 截断 */
+}
+
 usize file_remaining(const struct file_handle *f) {
+    if (!f || !f->node) return 0;
     return f->offset < f->node->size ? f->node->size - f->offset : 0;
 }
 
 i64 file_read(struct file_handle *f, void *dst, usize len) {
-    if (!f || !f->node || !(f->node->flags & FS_USED)) return -K_EBADF;
+    if (!f || !f->node || !(f->node->flags & FS_FLAG_USED) ||
+        (f->node->flags & FS_FLAG_DIR)) return -K_EBADF;
     struct vnode *node = f->node;
     if (f->offset >= node->size) return 0;
     usize left = node->size - f->offset;
@@ -501,7 +732,7 @@ i64 file_read(struct file_handle *f, void *dst, usize len) {
         if (chunk > len - done) chunk = len - done;
         u32 block = map_block(node, logical);
         if (!block) {
-            memset(out + done, 0, chunk);
+            memset(out + done, 0, chunk); /* 洞：不会读出任何旧块残留 */
         } else {
             const u8 *buffer = cache_fetch(block);
             if (!buffer) return done ? (i64)done : -K_EINVAL;
@@ -514,15 +745,15 @@ i64 file_read(struct file_handle *f, void *dst, usize len) {
 }
 
 i64 file_write(struct file_handle *f, const void *src, usize len) {
-    if (!f || !f->node || !(f->node->flags & FS_USED)) return -K_EBADF;
+    if (!f || !f->node || !(f->node->flags & FS_FLAG_USED) ||
+        (f->node->flags & FS_FLAG_DIR)) return -K_EBADF;
     if (!len) return 0;
     struct vnode *node = f->node;
+    if (f->flags & VFS_HANDLE_APPEND) f->offset = node->size;
     if ((u64)f->offset + len > 0xffffffffUL) return -K_ENOSPC;
     u32 first = (u32)(f->offset / FS_BLOCK_BYTES);
     u32 last = (u32)((f->offset + len - 1) / FS_BLOCK_BYTES);
-    u32 known = logical_blocks(node);
-    if (first > known) return -K_EINVAL; /* 不支持空洞写 */
-    /* 每个被触及的块都要先落到新块上，空间不足时在改动数据之前就失败。 */
+    /* 每个被触及的块都要落在一个新块上（写时复制或填空洞）。 */
     u32 needed = last + 1 - first;
     if (needed > fs_free) return -K_ENOSPC;
     struct vnode next = *node;
@@ -536,34 +767,24 @@ i64 file_write(struct file_handle *f, const void *src, usize len) {
         usize chunk = FS_BLOCK_BYTES - within;
         if (chunk > len - done) chunk = len - done;
         const u8 *source = in + done;
-        if (logical < known) {
-            /* 改写已有块：整块覆盖直接写，否则先把旧内容整块复制到新块再打补丁。 */
-            u32 previous = map_block(&next, logical);
-            bool whole = within == 0 && chunk == FS_BLOCK_BYTES;
-            if (!whole) {
-                const u8 *old = cache_fetch(previous);
-                if (!old) break;
-                memcpy(page_io, old, FS_BLOCK_BYTES);
-            }
-            i64 block = alloc_block(0);
-            if (block < 0) break;
-            u8 *buffer = cache_take((u32)block); /* 新块先整块清零 */
-            if (!whole) memcpy(buffer, page_io, FS_BLOCK_BYTES);
-            memcpy(buffer + within, source, chunk);
-            if (cache_flush((u32)block) || replace_block(&next, logical, (u32)block)) {
-                free_block((u32)block);
-                break;
-            }
-            if (replaced_count < FS_RETIRED_MAX) replaced[replaced_count++] = previous;
-        } else {
-            i64 block = append_block(&next, logical);
-            if (block < 0) break;
-            /* 新块由 block_write_chunk 整块清零后再写，未覆盖的尾部保持全零。 */
-            if (block_write_chunk((u32)block, within, source, chunk, true)) {
-                revert_append(&next, (u32)block);
-                break;
-            }
+        u32 previous = map_block(&next, logical);
+        bool whole = within == 0 && chunk == FS_BLOCK_BYTES;
+        if (previous && !whole) {
+            /* 部分改写：先把旧块整块读进中转页，再复制到新块。 */
+            const u8 *old = cache_fetch(previous);
+            if (!old) break;
+            memcpy(page_io, old, FS_BLOCK_BYTES);
         }
+        i64 block = alloc_block(previous ? previous + 1 : 0);
+        if (block < 0) break;
+        u8 *buffer = cache_take((u32)block); /* 新块先整块清零 */
+        if (previous && !whole) memcpy(buffer, page_io, FS_BLOCK_BYTES);
+        memcpy(buffer + within, source, chunk);
+        if (cache_flush((u32)block) || place_block(&next, logical, (u32)block)) {
+            free_block((u32)block);
+            break;
+        }
+        if (previous && replaced_count < FS_RETIRED_MAX) replaced[replaced_count++] = previous;
         done += chunk;
     }
     if (!done) return -K_ENOSPC;
@@ -574,47 +795,102 @@ i64 file_write(struct file_handle *f, const void *src, usize len) {
     return (i64)done;
 }
 
-int vfs_list(void) {
+/* ---- 目录与文件管理 -------------------------------------------------- */
+
+int vfs_mkdir(const char *path) {
     if (vfs_init()) return -K_EINVAL;
-    for (u32 i = 0; i < fs_inodes; ++i)
-        if (nodes[i].flags & FS_USED) printk("/%s\n", nodes[i].name);
+    u16 parent, existing, created;
+    char leaf[FS_NAME_MAX];
+    int rc = resolve_parent(path, &parent, leaf);
+    if (rc) return rc;
+    if (!child_lookup(parent, leaf, &existing)) return -K_EEXIST;
+    rc = create_node(parent, leaf, FS_FLAG_DIR, &created);
+    return rc;
+}
+
+int vfs_unlink(const char *path) {
+    if (vfs_init()) return -K_EINVAL;
+    u16 index;
+    int rc = resolve(path, &index);
+    if (rc) return rc;
+    if (!index) return -K_EINVAL; /* 根目录不允许删除 */
+    if (nodes[index].flags & FS_FLAG_DIR) {
+        if (dir_has_children(index)) return -K_ENOTEMPTY;
+        erase_node(index); /* 目录不占数据块，也没有打开句柄 */
+        return 0;
+    }
+    struct vnode next = nodes[index];
+    next.flags |= FS_FLAG_DELETED;
+    if (publish(&nodes[index], &next)) return -K_EINVAL; /* 先让删除持久化 */
+    if (!open_count[index]) erase_node(index);           /* 没有句柄才真正回收 */
     return 0;
 }
 
-int vfs_open(const char *path, struct vnode **result) { return open_node(path, result, true); }
-int vfs_lookup(const char *path, struct vnode **result) { return open_node(path, result, false); }
-
-/* 整文件重写：新内容全部落到新块，发布后抹掉旧 Bank 并回收旧块。 */
-static int store_file(struct vnode *node, const u8 *data, usize size) {
-    struct vnode next = *node;
-    u32 old[FS_RETIRED_MAX];
-    u32 old_count = 0;
-    bool force = logical_blocks(node) > FS_RETIRED_MAX;
-    if (!force)
-        for (u32 i = 0; i < node->extents; ++i)
-            for (u32 n = 0; n < node->ext[i].count; ++n)
-                old[old_count++] = node->ext[i].start + n;
-    next.extents = 0;
-    usize done = 0;
-    while (done < size) {
-        u32 logical = (u32)(done / FS_BLOCK_BYTES);
-        usize within = done % FS_BLOCK_BYTES;
-        usize chunk = FS_BLOCK_BYTES - within;
-        if (chunk > size - done) chunk = size - done;
-        i64 fresh = append_block(&next, logical);
-        if (fresh < 0) return -K_ENOSPC;
-        /* 新块整块清零后只写有效区间，尾部不会残留任何旧数据。 */
-        if (block_write_chunk((u32)fresh, within, data + done, chunk, true)) {
-            revert_append(&next, (u32)fresh);
-            return -K_EINVAL;
+int vfs_rename(const char *old_path, const char *new_path) {
+    if (vfs_init()) return -K_EINVAL;
+    u16 index, parent, existing;
+    char leaf[FS_NAME_MAX];
+    int rc = resolve(old_path, &index);
+    if (rc) return rc;
+    if (!index) return -K_EINVAL;
+    rc = resolve_parent(new_path, &parent, leaf);
+    if (rc) return rc;
+    if (!child_lookup(parent, leaf, &existing)) return -K_EEXIST;
+    if (nodes[index].flags & FS_FLAG_DIR) {
+        /* 目录不能移进自己或自己的子孙目录。 */
+        u16 walk = parent;
+        while (walk != FS_ROOT_PARENT && walk < fs_inodes) {
+            if (walk == index) return -K_EINVAL;
+            walk = nodes[walk].parent;
         }
-        done += chunk;
     }
-    next.size = (u32)size;
-    return publish_ex(node, &next, old, old_count, force);
+    struct vnode next = nodes[index];
+    next.parent = parent;
+    memset(next.name, 0, sizeof(next.name));
+    memcpy(next.name, leaf, strlen(leaf) + 1);
+    return publish(&nodes[index], &next);
 }
 
-/* 恢复点沿用原布局，放在换页区之前的保留扇区，与文件数据区完全分离。 */
+int vfs_dirlist(const char *path) {
+    if (vfs_init()) return -K_EINVAL;
+    u16 index;
+    int rc = resolve(path, &index);
+    if (rc) return rc;
+    if (!(nodes[index].flags & FS_FLAG_DIR)) return -K_ENOTDIR;
+    for (u32 i = 1; i < fs_inodes; ++i) {
+        if ((nodes[i].flags & (FS_FLAG_USED | FS_FLAG_DELETED)) != FS_FLAG_USED) continue;
+        if (nodes[i].parent != index) continue;
+        if (!index) printk("/%s\n", nodes[i].name);
+        else printk("%s/%s\n", path, nodes[i].name);
+    }
+    return 0;
+}
+
+/* SYS_LIST 仍列出根目录，保持旧 shell 的 ls 行为。 */
+int vfs_list(void) { return vfs_dirlist("/"); }
+
+int vfs_lookup(const char *path, struct vnode **result) {
+    if (vfs_init()) return -K_EINVAL;
+    if (!result) return -K_EINVAL;
+    u16 index;
+    int rc = resolve(path, &index);
+    if (rc) return rc;
+    if (nodes[index].flags & FS_FLAG_DIR) return -K_EISDIR;
+    *result = &nodes[index];
+    return 0;
+}
+
+int vfs_open(const char *path, struct vnode **result) {
+    struct file_handle handle;
+    int rc = vfs_open_mode(path, VFS_OPEN_CREATE, &handle);
+    if (rc) return rc;
+    *result = handle.node;
+    vfs_close(&handle);
+    return 0;
+}
+
+/* ---- 恢复点：沿用扇区 96..101 的 2 个 Bank ---------------------------- */
+
 #define POINT_BASE 96UL
 #define POINT_MAGIC 0x4553545250433031UL
 _Static_assert(POINT_BASE + 6 <= 128, "恢复点不得侵入换页区");
@@ -666,6 +942,38 @@ static int read_point(struct point *best, struct point *older, const char *path)
     return occupied && !valid ? -K_EINVAL : -K_ENOENT;
 }
 
+/* 整文件重写：新内容全部落到新块，发布后抹掉旧 Bank 并回收旧块。 */
+static int store_file(struct vnode *node, const u8 *data, usize size) {
+    struct vnode next = *node;
+    u32 old[FS_RETIRED_MAX];
+    u32 old_count = 0;
+    bool force = real_blocks(node) > FS_RETIRED_MAX;
+    if (!force)
+        for (u32 i = 0; i < node->extents; ++i) {
+            if (!node->ext[i].start) continue;
+            for (u32 n = 0; n < node->ext[i].count; ++n)
+                old[old_count++] = node->ext[i].start + n;
+        }
+    next.extents = 0;
+    usize done = 0;
+    while (done < size) {
+        u32 logical = (u32)(done / FS_BLOCK_BYTES);
+        usize within = done % FS_BLOCK_BYTES;
+        usize chunk = FS_BLOCK_BYTES - within;
+        if (chunk > size - done) chunk = size - done;
+        i64 fresh = append_block(&next, logical);
+        if (fresh < 0) return -K_ENOSPC;
+        /* 新块整块清零后只写有效区间，尾部不会残留任何旧数据。 */
+        if (block_write_chunk((u32)fresh, within, data + done, chunk, true)) {
+            revert_append(&next, (u32)fresh);
+            return -K_EINVAL;
+        }
+        done += chunk;
+    }
+    next.size = (u32)size;
+    return publish_ex(node, &next, old, old_count, force);
+}
+
 int vfs_checkpoint(const char *path) {
     struct vnode *node;
     int rc = vfs_lookup(path, &node);
@@ -680,7 +988,7 @@ int vfs_checkpoint(const char *path) {
     p.header = (struct point_header){.magic = POINT_MAGIC, .generation = generation,
                                      .size = node->size};
     memcpy(p.header.path, path, strlen(path) + 1);
-    struct file_handle file = {.node = node, .offset = 0};
+    struct file_handle file = {.node = node, .offset = 0, .index = (u32)(node - nodes)};
     if (file_read(&file, p.data, node->size) != (i64)node->size) return -K_EINVAL;
     p.header.crc = point_crc(&p);
     u64 sector = POINT_BASE + generation % 2 * 3;
@@ -722,7 +1030,7 @@ int vfs_unwrite(const char *path) {
     if (before.header.size != after.header.size || live->size != after.header.size)
         return -K_EINVAL;
     u8 content[sizeof(after.data)];
-    struct file_handle file = {.node = live, .offset = 0};
+    struct file_handle file = {.node = live, .offset = 0, .index = (u32)(live - nodes)};
     if (file_read(&file, content, after.header.size) != (i64)after.header.size) return -K_EINVAL;
     bool changed = false;
     for (usize i = 0; i < live->size; ++i) {

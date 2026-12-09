@@ -5,6 +5,7 @@
 #include <compat/stubs.h>
 #include <mm/page.h>
 #define USER_TASK_LIMIT 8
+#define USER_OPEN_FILES 16
 #define USER_RESIDENT_PAGES 32
 #define PTE_A 64UL
 #define PTE_D 128UL
@@ -20,7 +21,7 @@ extern void user_step(struct user_context *ctx);
 struct user_task {
     struct user_context ctx;
     u8 *stack;
-    struct file_handle files[4];
+    struct file_handle files[USER_OPEN_FILES];
     u64 *table, *middle, *leaf;
     usize data_size;
     unsigned slot, hand;

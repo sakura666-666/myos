@@ -38,29 +38,60 @@ static bool copy_name(struct user_task *t,const u8 *text,uptr addr,char *out,usi
     }
     return false;
 }
-/* 按系统调用号处理进程文件描述符和缓冲区，把结果放回用户上下文。 */
+/* 由 fd 取句柄；fd 3 起依次对应 files[0..USER_OPEN_FILES-1]。 */
+static struct file_handle *task_file(struct user_task *t, u64 fd) {
+    if (fd < 3 || fd >= 3 + USER_OPEN_FILES) return NULL;
+    struct file_handle *file = &t->files[fd - 3];
+    return file->node ? file : NULL;
+}
+/* 按系统调用号处理进程文件描述符和缓冲区，把结果放回用户上下文。
+ * 目录/文件操作与读写走同一个文件系统后端，不按路径名分派。 */
 static i64 task_io(struct user_task *t,const u8 *text) {
     struct trap_frame *f=&t->ctx.regs;
-    u64 call=f->x[17],fd=f->x[10];
-    if (call==SYS_GETPID) return t->pid;
-    if (call==SYS_LIST) return vfs_list();
-    if (call==SYS_OPEN || call==SYS_OPEN_EXISTING) {
-        char name[32];
-        if (!copy_name(t,text,fd,name,sizeof(name))) return -K_EINVAL;
-        for (unsigned i=0;i<4;++i) if (!t->files[i].node) {
-            int rc=call==SYS_OPEN ? vfs_open(name,&t->files[i].node) : vfs_lookup(name,&t->files[i].node);
-            t->files[i].offset=0;
-            return rc ? rc : (int)i+3;
+    u64 call=f->x[17],arg0=f->x[10];
+    char path[128];
+    switch (call) {
+    case SYS_GETPID: return t->pid;
+    case SYS_LIST: return vfs_list();
+    case SYS_OPEN: case SYS_OPEN_EXISTING: case SYS_OPEN_APPEND:
+    case SYS_OPEN_TRUNC: case SYS_OPEN_EXCL: {
+        if (!copy_name(t,text,arg0,path,sizeof(path))) return -K_EINVAL;
+        u32 mode = call==SYS_OPEN ? VFS_OPEN_CREATE :
+                   call==SYS_OPEN_EXISTING ? VFS_OPEN_EXISTING :
+                   call==SYS_OPEN_APPEND ? VFS_OPEN_APPEND :
+                   call==SYS_OPEN_TRUNC ? VFS_OPEN_TRUNC : VFS_OPEN_EXCL;
+        for (unsigned i=0;i<USER_OPEN_FILES;++i) {
+            if (t->files[i].node) continue;
+            int rc=vfs_open_mode(path,mode,&t->files[i]);
+            return rc ? rc : (i64)i+3;
         }
         return -K_ENOSPC;
     }
+    case SYS_MKDIR: case SYS_UNLINK: case SYS_DIRLIST:
+        if (!copy_name(t,text,arg0,path,sizeof(path))) return -K_EINVAL;
+        if (call==SYS_MKDIR) return vfs_mkdir(path);
+        if (call==SYS_UNLINK) return vfs_unlink(path);
+        return vfs_dirlist(path);
+    case SYS_RENAME: {
+        char target[128];
+        if (!copy_name(t,text,arg0,path,sizeof(path))) return -K_EINVAL;
+        if (!copy_name(t,text,f->x[11],target,sizeof(target))) return -K_EINVAL;
+        return vfs_rename(path,target);
+    }
+    case SYS_SEEK: {
+        struct file_handle *file=task_file(t,arg0);
+        if (!file) return -K_EBADF;
+        /* 返回 64 位偏移：mtime 之外的任何路径都不得把它截成 int。 */
+        return vfs_seek(file,(i64)f->x[11],(u32)f->x[12]);
+    }
+    }
     if (call!=SYS_WRITE && call!=SYS_READ && call!=SYS_CLOSE) return -K_ENOSYS;
-    bool console=fd==1 && call==SYS_WRITE;
+    bool console=arg0==1 && call==SYS_WRITE;
     struct file_handle *file=NULL;
     if (!console) {
-        if (fd<3 || fd>=7 || !t->files[fd-3].node) return -K_EBADF;
-        file=&t->files[fd-3];
-        if (call==SYS_CLOSE) { *file=(struct file_handle){0}; return 0; }
+        file=task_file(t,arg0);
+        if (!file) return -K_EBADF;
+        if (call==SYS_CLOSE) return vfs_close(file);
     }
     usize count = f->x[12];
     if (call == SYS_READ && count) {

@@ -26,8 +26,11 @@ int process_init(void);
 /* TODO：就绪队列、时间片、上下文切换策略。 */
 int scheduler_init(void);
 
-/* 项目自己的编号；当前未接入用户态 trap。 */
-enum syscall_number { SYS_WRITE = 1, SYS_EXIT = 2, SYS_YIELD = 3, SYS_OPEN, SYS_READ, SYS_CLOSE, SYS_GETPID, SYS_SPAWN, SYS_WAIT, SYS_SLEEP, SYS_GETCHAR, SYS_LIST, SYS_OPEN_EXISTING, SYS_MEM_OBSERVE = 18, SYS_MEM_RESIDENCY = 19, SYS_PROC_PROFILE_MARK = 20 };
+/* 项目自己的编号；参数与返回值的完整约定见 README「系统调用 ABI」一节。
+ * 文件系统统一走同一个后端，编号不按路径名或文件名分派。 */
+enum syscall_number { SYS_WRITE = 1, SYS_EXIT = 2, SYS_YIELD = 3, SYS_OPEN, SYS_READ, SYS_CLOSE, SYS_GETPID, SYS_SPAWN, SYS_WAIT, SYS_SLEEP, SYS_GETCHAR, SYS_LIST, SYS_OPEN_EXISTING, SYS_MEM_OBSERVE = 18, SYS_MEM_RESIDENCY = 19, SYS_PROC_PROFILE_MARK = 20,
+                      SYS_MKDIR = 21, SYS_DIRLIST = 22, SYS_RENAME = 23, SYS_UNLINK = 24,
+                      SYS_SEEK = 25, SYS_OPEN_APPEND = 26, SYS_OPEN_TRUNC = 27, SYS_OPEN_EXCL = 28 };
 i64 syscall_dispatch(u64 number, const u64 args[6]);
 
 /* TODO：virtio-blk 驱动，sector 单位为 512 字节。 */
@@ -46,10 +49,23 @@ struct vnode;
 struct file_handle {
     struct vnode *node;
     usize offset;
+    u32 flags;
+    u32 index;
 };
 usize file_remaining(const struct file_handle *file);
 i64 file_read(struct file_handle *file, void *dst, usize len);
 i64 file_write(struct file_handle *file, const void *src, usize len);
+/* 打开方式：统一入口，不允许按路径名挑后端。 */
+enum vfs_open_mode { VFS_OPEN_CREATE = 0, VFS_OPEN_EXISTING, VFS_OPEN_APPEND, VFS_OPEN_TRUNC, VFS_OPEN_EXCL };
+#define VFS_HANDLE_APPEND 1u
+int vfs_open_mode(const char *path, u32 mode, struct file_handle *file);
+int vfs_close(struct file_handle *file);
+i64 vfs_seek(struct file_handle *file, i64 offset, u32 whence);
+int vfs_mkdir(const char *path);
+int vfs_dirlist(const char *path);
+int vfs_rename(const char *old_path, const char *new_path);
+int vfs_unlink(const char *path);
+void vfs_release_all(struct file_handle *files, unsigned count);
 int vfs_list(void);
 int vfs_unwrite(const char *path);
 int vfs_checkpoint(const char *path);

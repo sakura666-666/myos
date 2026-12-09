@@ -105,8 +105,35 @@ $(addprefix $(BUILD)/,fscl1.elf fscl2.elf fscl4.elf fsclwork.elf): $(TEST_ROOT)/
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) $(subst user/memory.ld,user/user.ld,$(MEMTEST_CFLAGS)) -fno-builtin -DFS_CLIENTS=$(FS_CLIENTS) -o $@ $<
 
+# 第二步 ABI 自测：多级目录 / 改名移动 / 删除 / seek 空洞 / 追加截断 / 独占创建 / 满盘回收。
+# 来宾代码段只有 4 KiB，所以按目录与文件拆成两个程序。
+FSOPS_CFLAGS := -Os -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 \
+-fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld
+FSOPS_APPS := fsdir.elf fsfile.elf fsseek.elf fshold.elf fsafter.elf fsfill.elf fsverify.elf
+$(BUILD)/fsdir.elf: $(TEST_ROOT)/guest/fs_dir.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+$(BUILD)/fsfile.elf: $(TEST_ROOT)/guest/fs_file.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+$(BUILD)/fsseek.elf: $(TEST_ROOT)/guest/fs_seek.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+$(BUILD)/fshold.elf: $(TEST_ROOT)/guest/fs_hold.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+$(BUILD)/fsafter.elf: $(TEST_ROOT)/guest/fs_after.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+$(BUILD)/fsfill.elf: $(TEST_ROOT)/guest/fs_fill.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+$(BUILD)/fsverify.elf: $(TEST_ROOT)/guest/fs_verify.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+
 USER_APPS := diskhello.elf shell.elf memory.elf memseq.elf counter.elf \
-memory-full.elf memory-dirty.elf eofprobe.elf readback.elf membhot.elf membadj.elf membskip.elf membsolo.elf membmix.elf membscan.elf $(notdir $(PROC_TARGETS)) $(notdir $(FS_TARGETS))
+memory-full.elf memory-dirty.elf eofprobe.elf readback.elf membhot.elf membadj.elf membskip.elf membsolo.elf membmix.elf membscan.elf $(notdir $(PROC_TARGETS)) $(notdir $(FS_TARGETS)) $(FSOPS_APPS)
 endif
 
 $(BUILD)/wakecpu.elf: WAKE_FLAGS := -DWAKE_WORKER
@@ -151,6 +178,7 @@ define run_fs_tests
 status=0; \
 $(PYTHON) -u $(TEST_ROOT)/host/fs_bench.py $(TEST_ARGS) || status=1; \
 $(PYTHON) -u $(TEST_ROOT)/host/fs_clients.py $(TEST_ARGS) || status=1; \
+$(PYTHON) -u $(TEST_ROOT)/host/fs_ops.py $(TEST_ARGS) || status=1; \
 test "$$status" -eq 0
 endef
 
@@ -189,6 +217,9 @@ test-explain: all
 
 test-fs: all
 	@$(run_fs_tests)
+
+test-fsops: all
+	$(PYTHON) -u $(TEST_ROOT)/host/fs_ops.py $(TEST_ARGS)
 
 test-mem: all
 	@$(run_memory_tests)

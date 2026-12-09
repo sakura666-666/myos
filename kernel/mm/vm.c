@@ -416,6 +416,8 @@ u8 *data_page(struct user_task *t,uptr addr) {
 }
 /* 归还此任务持有的驻留页，避免后续复用任务槽时泄漏物理内存。 */
 void release_task(struct user_task *t) {
+    /* 进程没 close 就退出时由内核代关句柄：既防止句柄泄漏，也完成 unlink 的延迟回收。 */
+    vfs_release_all(t->files, USER_OPEN_FILES);
     if (mem_observe.active && t->owns_backing) (void)mem_observe_record(t, 0, true);
     if (t->owns_backing) {
         unsigned bit = 1U << t->slot;

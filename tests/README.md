@@ -176,9 +176,10 @@ python3 tests/host/proc_bench.py --case lifecycle --repeat 1  # 仅跑单组进�
 ### 5.1 运行方式与适用边界
 
 ```sh
-make test-fs TEST_REPEAT=5                                    # 运行基础文件基准 + 单核本地并发（5 轮共 30 次启动）
+make test-fs TEST_REPEAT=5                                    # 基础文件基准 + 单核并发 + ABI 自测
 python3 tests/host/fs_bench.py --case <io|meta|mixed> --repeat 1  # 单跑某一基础用例
 python3 tests/host/fs_clients.py --repeat 1              # 单跑 1 / 2 / 4 进程单核并发
+make test-fsops                                          # 只跑第二步文件系统 ABI 自测
 ```
 
 **测量边界说明**：当前主线采用按需分配的平面根目录文件系统（**容量跟随设备可用空间：16 MiB 盘 7 MiB、256 MiB 盘 245 MiB、3 GiB 盘 3061 MiB；文件数据按 4 KiB 块按需增长**）。
@@ -191,7 +192,15 @@ python3 tests/host/fs_clients.py --repeat 1              # 单跑 1 / 2 / 4 进�
 2. **目录元数据（`meta`）**：在计时外先创建 `/meta-fixture` 预占 1 个目录槽；随后计时测量其余 **15 个文件槽的连续创建**（`meta/create`；计时后继续在同一目录创建 16 个文件并逐个回查，证明容量按盘增长而非写死 16 槽）、**2,048 次已有文件随机命中打开并关闭**（`meta/open`），以及 **2,048 次不存在文件名查找返回 `-K_ENOENT`**（`meta/miss`）。注意：单轮创建仅 15 个样本，只读最小/均值/最大，不据此解读 P99.9。
 3. **八窗口持续混合负载（`mixed`）**：在 8 个文件上连续运行 `mix01 .. mix08` 八个窗口，每窗 1,024 次操作（严格 75% 读 / 25% 写，64 B 与 1 KiB 各半），写入递增文件版本号、读取实时校验对应版本。CSV 同时给出每个窗口的端到端速率（`record=mixed_total`）和八窗直方图合并总览 `phase=mixall`（每类读 3,072 样本、每类写 1,024 样本，足以支撑 P99.9 区间定位；**切勿将 `mixall` 与 `mix01..mix08` 重复累加**）。
 
-### 5.3 单核本地多进程并发（`fs_clients.py` → `build/fs-clients-<UTC时间戳>.csv`，5 轮 60 行）
+### 5.4 文件系统 ABI 自测（`fs_ops.py` → `make test-fsops`）
+
+按第二步要求逐项验证（来宾程序 `guest/fs_dir.c`、`fs_file.c`、`fs_seek.c`、`fs_hold.c`、`fs_after.c`、`fs_fill.c`、`fs_verify.c`）：
+
+1. **目录与改名**（`fs_dir.elf`）：多级 `mkdir`、`EEXIST`/`ENOENT`/`ENOTDIR`/`EISDIR`、列目录输出、同目录改名、把整个子目录移到别处、把文件移进另一目录、非空目录 `unlink` 返回 `-ENOTEMPTY`、目录移进自身子树返回 `-EINVAL`、删除根返回 `-EINVAL`；
+2. **文件操作**（`fs_file.elf`）：独占创建 `-EEXIST`、`O_TRUNC` 后读到 0 字节、`O_APPEND` 即使先 `seek(0)` 也写到文件尾、两个独立句柄偏移互不影响、`SEEK_SET/CUR/END` 返回值与负偏移/非法 `whence`/超 4 GiB 的 `-EINVAL`；
+3. **空洞与旧块**（`fs_seek.elf`）：`seek` 到 8192 再写 4 B，读回 8196 B 中前 8192 B 必须全 0；先写满 0xAA 再 `unlink`，新建文件 `seek` 到 4096 写 4 B，空洞区间不得读出旧块内容；打开中的文件 `unlink` 后名字立即消失、旧句柄仍能读完，关闭后 `fd` 失效返回 `-EBADF`；
+4. **退出自动回收**（`fshold.elf` + `fsafter.elf`）：前者写 5 MiB 后 `unlink` 且**不 close** 就退出；后者再写 4 MiB 并读回校验，若退出路径没有关闭句柄就会 `-ENOSPC`；
+5. **满盘删除再写 + 跨重启**（`fsfill.elf` + `fsverify.elf`）：写满 16 MiB 镜像得到 1911 块（7,827,456 B），`unlink` 后重新写 3 MiB 与 marker，重启后逐字节校验。
 
 分别冷启动 QEMU 测试 **1、2、4 个并发客户端子进程**。各子进程操作各自独立的小文件，同步等待共同起始时刻后，在同一个 **0.5 秒**来宾时钟窗口内循环执行「7 次 64 B 读 + 1 次 64 B 写」（每次完整经历打开、读写、关闭）。仅统计窗口截止前完整收尾的批次，测量期间严禁串口输出。CSV 中 `record=task` 汇报各 PID 完成批次数与起跑滞后 `start_lag_us`，`record=total` 汇报同窗口总吞吐，`record=scale` 汇报相对同轮单进程的扩展倍数（在单核上共享同一颗 CPU 时，总吞吐持平或小幅波动属正常调度表现）。
 
