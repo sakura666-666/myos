@@ -226,11 +226,11 @@ flowchart TD
 
 ### 5.1 受控实验条件与公平性纪律
 
-仓库中所有定量结论均在统一受控条件下采集，原始逐轮 CSV、串口日志、内核与来宾二进制 SHA-256 及复现脚本全部归档于 [`user/tests/results/`](user/tests/results/)：
+仓库中所有定量结论均在统一受控条件下采集，原始逐轮 CSV、串口日志、内核与来宾二进制 SHA-256 及复现脚本全部归档于 [`benchmarks/results/`](benchmarks/results/)：
 
 - **模拟平台**：QEMU 5.1.0 `qemu-system-riscv64 -machine virt -m 128M -smp 1 -bios none`，来宾硬件时基 10 MHz（`1 tick = 0.1 μs`），可写数据盘统一采用 `format=raw,cache=writethrough`。
 - **状态与顺序隔离**：每个测试用例独立冷启动 QEMU 并创建全新的 16 MiB（裸盘专项为带签名的 64 MiB）临时镜像，绝不复用日常数据盘；多版本对照强制校验同名来宾 ELF 的 SHA-256 一致，并通过轮间旋转版本起点、偶数轮反转用例顺序抵消宿主机页缓存与负载波动。
-- **统计口径**：跨轮比较统一报告**中位数 `[最小值, 最大值]`** 及同轮胜出比例（如 `6/6`），尾延迟（P99 / P99.9）按对数直方图桶的最近秩报告闭区间，样本数不足 100 或 1,000 时显式标出样本不足，绝不用桶中点或小样本极值冒充高精度分位数。完整测试运行与查表方法见 **[EastOS 测试手册](user/tests/README.md)**。
+- **统计口径**：跨轮比较统一报告**中位数 `[最小值, 最大值]`** 及同轮胜出比例（如 `6/6`），尾延迟（P99 / P99.9）按对数直方图桶的最近秩报告闭区间，样本数不足 100 或 1,000 时显式标出样本不足，绝不用桶中点或小样本极值冒充高精度分位数。完整测试运行与查表方法见 **[EastOS 测试手册](tests/README.md)**。
 
 ### 5.2 核心性能与机制对照汇总
 
@@ -239,22 +239,22 @@ flowchart TD
 | 子系统与实验项 | 对照基线 → 采用版本 | 统一负载与轮次 | 基线结果（中位数 [范围]） | 采用版结果（中位数 [范围]） | 变化与胜率 | 原始数据归档 |
 | --- | --- | --- | --- | --- | --- | --- |
 | **装载器**：768 KiB BSS 批量清零 | 逐扇区清零 → `c495c42` | `run memseq.elf` 端到端，12 组交替 | 443.65 ms [429.45, 588.65] | **85.87 ms** [82.93, 94.32] | **−80.6%**（12/12） | [`diskelf.c`](kernel/loader/diskelf.c) · [`virtio.c`](kernel/drivers/block/virtio.c) |
-| **换页**：4 KiB 整页请求替代逐扇区 | 512 B × 8 → `0bae8a9` | 早期 51 读入 + 24 写回负载 | 600 次交换请求 | **75 次**交换请求 | **−87.5%**（传输量同为 300 KiB） | [`smoke.py`](user/tests/host/smoke.py) |
-| **换页**：64 KiB 顺序成组换入（混合） | 纯 4 KiB → `950350f`（128 KiB 预算） | `memory.elf`（2 顺序 + 1 稀疏），2 轮 | 387 缺页 / 579 请求 | **357 缺页 / 549 请求** | **各省 30 次**（2 次成组成功） | [`boot-eof/regression.log`](user/tests/results/boot-eof/regression.log) |
-| **换页**：64 KiB 成组（相邻 vs 跳读） | 同内核单页模式 → 默认成组（`93bf6b5`） | `mem_strategies.py`，5 轮交替 | 相邻 32 请求 / 2,807.4 µs<br/>跳读 131,072 B / 2,745.3 µs | 相邻 **17 请求 / 1,858.0 µs**<br/>跳读 **192,512 B / 3,042.6 µs** | 相邻 **−33.8%**（5/5）<br/>跳读 **+60 KiB / +10.8%**（15 页浪费） | [`mem-phases/rounds.csv`](user/tests/results/mem-phases/rounds.csv) |
-| **换页**：三阶段连续切换追踪 | 同内核单页 → 成组（`93bf6b5` → `fe9bd1f`） | `memphase.elf`：顺扫 21 页 → 跳读 48 页 → 重访 8 页 | 单页：首段 21 请求 / 86,016 B，远区 48 请求 | 成组：首段 **17 请求 / 131,072 B**<br/>远区 **11 页未用淘汰**，稳态回收后远区请求 **48 → 33** | 首段多读 44 KiB；稳态回收后三段总耗时 **4,685.7 → 4,247.2 µs（−9.4%）** | [`mem-phases/rounds.csv`](user/tests/results/mem-phases/rounds.csv) · [`mem_strategies.py`](user/tests/host/mem_strategies.py) |
-| **换页**：稳态满槽冷干净页回收成组 | 仅空槽成组 → 稳态冷干净页回收（`fe9bd1f`） | `memsteady.elf`（填满 32 槽后顺扫 96 页） | 96 缺页 / 96 请求（成组 0，槽不足回退 5） | **51 缺页 / 51 请求**（成组 3，回退 0） | **−46.9%**（45 页预读全命中，热集 0 伤害） | [`vm.c`](kernel/mm/vm.c) · [`mem_strategies.py`](user/tests/host/mem_strategies.py) |
-| **换页/文件**：EOF 空读避免调页 | `eec6811` → `c5e2ce3` | `eofprobe.elf`（96 个未映射页读空文件） | 96 换入 / 64 写回 / 160 请求 | **0 换入 / 0 写回 / 0 请求** | **消除 160 次无谓 I/O** | [`boot-eof/eof.log`](user/tests/results/boot-eof/eof.log) |
-| **调度**：到期优先派发（借位保留） | 原轮转 `feca7c8` → `c10dc23` | 4 CPU 进程 + 20 次 `sleep(1 ms)`，6 轮交替 | 中位额外延迟 39.54 ms [39.51, 39.60]<br/>后台工作量 5,568,682 块 | **9.13 ms** [9.11, 9.17]<br/>后台工作量 **5,526,380 块** | 延迟 **−76.9%**（6/6）<br/>后台总工作量 **−0.76%** | [`deadline-wakeup/wakeup.csv`](user/tests/results/deadline-wakeup/wakeup.csv) |
-| **调度**：动态 `mtimecmp` 亚毫秒提前唤醒 | 固定 10 ms 周期 `2760ea3` → 动态闹钟 `fe9bd1f` | CPU / 64 页换页扫描 / 64 B 写文件三种后台 | 前台 P95：9.283 / 9.115 / 9.389 ms | 前台 P95：**0.209 / 0.615 / 0.536 ms** | **−97.7% / −93.3% / −94.3%**（CPU 后台工作量不降） | [`recovery-wake/rounds.csv`](user/tests/results/recovery-wake/rounds.csv) · [`wake_mixed.py`](user/tests/host/wake_mixed.py) |
-| **装载器**：单条目 USTAR 目录缓存 | 逐次扫盘 `89ab2c3` → `b361c7f` | 7 子进程 × 8 批创建回收，6 轮轮转 | 整档 42.53 ms [41.18, 44.02]<br/>`spawn` 728.51 µs/op | 整档 **15.04 ms** [13.96, 16.58]<br/>`spawn` **235.51 µs/op** | 整档 **−64.7%**（6/6）<br/>`spawn` **−67.7%**（6/6） | [`try1-loader/summary.csv`](user/tests/results/try1-loader/summary.csv) |
-| **文件系统**：连续数据扇区合并写 | 原 `try1@882b549` → `d9dff78`（同测 `try2@246b220`） | 4 文件 512 次 1 KiB 写与混合负载，6 轮 | `fs_write` 309.53 ms（`try2`: 237.10）<br/>`fs_mixed` 5,129 ops/s（`try2`: 5,789） | `fs_write` **211.50 ms** [198.43, 216.57]<br/>`fs_mixed` **7,884 ops/s** [6,740, 8,786] | 写耗时 **−31.7%**（6/6）<br/>混合吞吐 **+53.7%**（6/6） | [`try1-payload/rounds.csv`](user/tests/results/try1-payload/rounds.csv) |
-| **文件系统**：普通文件双副本 CRC32 | 无校验 `0334c80` → `2760ea3` | 同上文件系统对照，6 轮交替 | `fs_write` 228.62 ms<br/>`fs_mixed` 7,626 ops/s | `fs_write` **247.74 ms**<br/>`fs_mixed` **7,001 ops/s** | 写 **+8.4%**、混合 **−8.2%**<br/>换取单 Bank 损坏检测与自动回退 | [`recovery-wake/fs.csv`](user/tests/results/recovery-wake/fs.csv) |
+| **换页**：4 KiB 整页请求替代逐扇区 | 512 B × 8 → `0bae8a9` | 早期 51 读入 + 24 写回负载 | 600 次交换请求 | **75 次**交换请求 | **−87.5%**（传输量同为 300 KiB） | [`smoke.py`](tests/host/smoke.py) |
+| **换页**：64 KiB 顺序成组换入（混合） | 纯 4 KiB → `950350f`（128 KiB 预算） | `memory.elf`（2 顺序 + 1 稀疏），2 轮 | 387 缺页 / 579 请求 | **357 缺页 / 549 请求** | **各省 30 次**（2 次成组成功） | [`boot-eof/regression.log`](benchmarks/results/boot-eof/regression.log) |
+| **换页**：64 KiB 成组（相邻 vs 跳读） | 同内核单页模式 → 默认成组（`93bf6b5`） | `mem_strategies.py`，5 轮交替 | 相邻 32 请求 / 2,807.4 µs<br/>跳读 131,072 B / 2,745.3 µs | 相邻 **17 请求 / 1,858.0 µs**<br/>跳读 **192,512 B / 3,042.6 µs** | 相邻 **−33.8%**（5/5）<br/>跳读 **+60 KiB / +10.8%**（15 页浪费） | [`mem-phases/rounds.csv`](benchmarks/results/mem-phases/rounds.csv) |
+| **换页**：三阶段连续切换追踪 | 同内核单页 → 成组（`93bf6b5` → `fe9bd1f`） | `memphase.elf`：顺扫 21 页 → 跳读 48 页 → 重访 8 页 | 单页：首段 21 请求 / 86,016 B，远区 48 请求 | 成组：首段 **17 请求 / 131,072 B**<br/>远区 **11 页未用淘汰**，稳态回收后远区请求 **48 → 33** | 首段多读 44 KiB；稳态回收后三段总耗时 **4,685.7 → 4,247.2 µs（−9.4%）** | [`mem-phases/rounds.csv`](benchmarks/results/mem-phases/rounds.csv) · [`mem_strategies.py`](tests/host/mem_strategies.py) |
+| **换页**：稳态满槽冷干净页回收成组 | 仅空槽成组 → 稳态冷干净页回收（`fe9bd1f`） | `memsteady.elf`（填满 32 槽后顺扫 96 页） | 96 缺页 / 96 请求（成组 0，槽不足回退 5） | **51 缺页 / 51 请求**（成组 3，回退 0） | **−46.9%**（45 页预读全命中，热集 0 伤害） | [`vm.c`](kernel/mm/vm.c) · [`mem_strategies.py`](tests/host/mem_strategies.py) |
+| **换页/文件**：EOF 空读避免调页 | `eec6811` → `c5e2ce3` | `eofprobe.elf`（96 个未映射页读空文件） | 96 换入 / 64 写回 / 160 请求 | **0 换入 / 0 写回 / 0 请求** | **消除 160 次无谓 I/O** | [`boot-eof/eof.log`](benchmarks/results/boot-eof/eof.log) |
+| **调度**：到期优先派发（借位保留） | 原轮转 `feca7c8` → `c10dc23` | 4 CPU 进程 + 20 次 `sleep(1 ms)`，6 轮交替 | 中位额外延迟 39.54 ms [39.51, 39.60]<br/>后台工作量 5,568,682 块 | **9.13 ms** [9.11, 9.17]<br/>后台工作量 **5,526,380 块** | 延迟 **−76.9%**（6/6）<br/>后台总工作量 **−0.76%** | [`deadline-wakeup/wakeup.csv`](benchmarks/results/deadline-wakeup/wakeup.csv) |
+| **调度**：动态 `mtimecmp` 亚毫秒提前唤醒 | 固定 10 ms 周期 `2760ea3` → 动态闹钟 `fe9bd1f` | CPU / 64 页换页扫描 / 64 B 写文件三种后台 | 前台 P95：9.283 / 9.115 / 9.389 ms | 前台 P95：**0.209 / 0.615 / 0.536 ms** | **−97.7% / −93.3% / −94.3%**（CPU 后台工作量不降） | [`recovery-wake/rounds.csv`](benchmarks/results/recovery-wake/rounds.csv) · [`wake_mixed.py`](tests/host/wake_mixed.py) |
+| **装载器**：单条目 USTAR 目录缓存 | 逐次扫盘 `89ab2c3` → `b361c7f` | 7 子进程 × 8 批创建回收，6 轮轮转 | 整档 42.53 ms [41.18, 44.02]<br/>`spawn` 728.51 µs/op | 整档 **15.04 ms** [13.96, 16.58]<br/>`spawn` **235.51 µs/op** | 整档 **−64.7%**（6/6）<br/>`spawn` **−67.7%**（6/6） | [`try1-loader/summary.csv`](benchmarks/results/try1-loader/summary.csv) |
+| **文件系统**：连续数据扇区合并写 | 原 `try1@882b549` → `d9dff78`（同测 `try2@246b220`） | 4 文件 512 次 1 KiB 写与混合负载，6 轮 | `fs_write` 309.53 ms（`try2`: 237.10）<br/>`fs_mixed` 5,129 ops/s（`try2`: 5,789） | `fs_write` **211.50 ms** [198.43, 216.57]<br/>`fs_mixed` **7,884 ops/s** [6,740, 8,786] | 写耗时 **−31.7%**（6/6）<br/>混合吞吐 **+53.7%**（6/6） | [`try1-payload/rounds.csv`](benchmarks/results/try1-payload/rounds.csv) |
+| **文件系统**：普通文件双副本 CRC32 | 无校验 `0334c80` → `2760ea3` | 同上文件系统对照，6 轮交替 | `fs_write` 228.62 ms<br/>`fs_mixed` 7,626 ops/s | `fs_write` **247.74 ms**<br/>`fs_mixed` **7,001 ops/s** | 写 **+8.4%**、混合 **−8.2%**<br/>换取单 Bank 损坏检测与自动回退 | [`recovery-wake/fs.csv`](benchmarks/results/recovery-wake/fs.csv) |
 
 ### 5.3 已证实结论、已知限制与未验证边界
 
 - **已由自动化测试与逐轮数据证实**：
-  - 全套 6 个测试阶段（启动/换页回归、`explain`、`recovery`、5 项内存正确性与回收回归、进程调度、内存策略、文件系统与并发、64 MiB 签名保护裸盘）在当前内核上完整闭环通过（参考 [`user/tests/results/mem-phases/regression.log`](user/tests/results/mem-phases/regression.log)）。
+  - 全套 6 个测试阶段（启动/换页回归、`explain`、`recovery`、5 项内存正确性与回收回归、进程调度、内存策略、文件系统与并发、64 MiB 签名保护裸盘）在当前内核上完整闭环通过（参考 [`benchmarks/results/mem-phases/regression.log`](benchmarks/results/mem-phases/regression.log)）。
   - 表 5.2 中列出的所有 `6/6`、`5/5` 或 `12/12` 同轮一致性改进及其对应资源代价（如预读跳读多读字节数、后台工作量 −0.76%、CRC32 写入开销 +8.4%）。
 - **已知限制（写明不掩饰）**：
   - `try1` 的 1 KiB 文件轮读相对 `try2` 优势显著（3.85 ms vs 33.00 ms），但在 `try1` 内部合并写扇区前后（4.08 ms vs 3.85 ms，4/6 轮占优）区间重叠，**不宣称读路径本身获得了加速**。
@@ -276,13 +276,13 @@ flowchart TD
 
 1. **放弃“优先淘汰干净页”的 Clock 变体（保留标准逐页 Clock）**
    - *假设*：脏页换出需要一次同步写盘，若在 Clock 扫描时最多额外跳过 32 次冷脏页、优先驱逐干净页，可省去写回开销。
-   - *实测证伪（[`user/tests/results/clock-slice/`](user/tests/results/clock-slice)）*：在 6 轮对照中，该变体确实使“扫描 128 页后重访 8 个旧脏页”的缺页从 8 次降为 0；但在“先写满 32 页脏数据变冷，随后循环读取 8 个新干净页 16 遍”的常见阶段切换负载中，由于 32 个驻留槽被冷脏页长期霸占或只留极窄干净窗口，8 页新读热集的缺页从 **8 次暴增至 128 次（每遍全缺页）**，阶段耗时从 **2.79 ms 恶化至 8.37 ms（3 倍慢）**。高估写回成本严重伤害了读工作集驻留，故果断放弃。
+   - *实测证伪（[`benchmarks/results/clock-slice/`](benchmarks/results/clock-slice)）*：在 6 轮对照中，该变体确实使“扫描 128 页后重访 8 个旧脏页”的缺页从 8 次降为 0；但在“先写满 32 页脏数据变冷，随后循环读取 8 个新干净页 16 遍”的常见阶段切换负载中，由于 32 个驻留槽被冷脏页长期霸占或只留极窄干净窗口，8 页新读热集的缺页从 **8 次暴增至 128 次（每遍全缺页）**，阶段耗时从 **2.79 ms 恶化至 8.37 ms（3 倍慢）**。高估写回成本严重伤害了读工作集驻留，故果断放弃。
 2. **放弃“无定时睡眠任务时的自适应双倍时间片”（保留简洁到期优先轮转）**
    - *假设*：当没有正时长睡眠任务等待时，让上一次用满时间片的 CPU 密集型进程跨过一次 10 ms 时钟中断连跑两个节拍，可减少切换开销。
-   - *实测证伪（[`user/tests/results/clock-slice/`](user/tests/results/clock-slice)）*：6 轮交替测试表明，候选方案虽略微压低了单轮最大唤醒延迟（9.443 → 9.329 ms），但中位唤醒延迟 5/6 轮微升，4 个后台进程总工作量反而 5/6 轮下降（5,411,070 → 5,356,543 块），通用纯计算用例耗时中位数从 124.36 ms 变为 124.83 ms。增加调度状态机复杂度并未换来可证实的吞吐收益，故予淘汰。
+   - *实测证伪（[`benchmarks/results/clock-slice/`](benchmarks/results/clock-slice)）*：6 轮交替测试表明，候选方案虽略微压低了单轮最大唤醒延迟（9.443 → 9.329 ms），但中位唤醒延迟 5/6 轮微升，4 个后台进程总工作量反而 5/6 轮下降（5,411,070 → 5,356,543 块），通用纯计算用例耗时中位数从 124.36 ms 变为 124.83 ms。增加调度状态机复杂度并未换来可证实的吞吐收益，故予淘汰。
 3. **放弃“256 项查表法 CRC32”（保留无表逐位 CRC32）**
    - *假设*：在 `ramfs.c` 中用 1 KiB 预计算查找表替换逐位多项式循环，可降低每次文件同步写的校验耗时。
-   - *实测证伪（[`user/tests/results/boot-eof/`](user/tests/results/boot-eof)）*：预先设定的合入门槛为“正序与反序两批共 12 轮中，整文件写和混合吞吐中位数双双改善且各至少 8/12 轮占优”。实测查表版虽然在整文件写上 9/12 轮略快（约 231 → 226 ms），但在混合吞吐上仅赢 6/12 轮，反序批次（`reverse.csv`）中位数甚至从 7,466.50 降至 7,428.68 ops/s——说明在同步 VirtIO I/O 主导的路径上，1 KiB 数据段的 CPU 算术校验并非稳定瓶颈。未达预设门槛，故不合入主线，补丁留档于 `crc.patch`。
+   - *实测证伪（[`benchmarks/results/boot-eof/`](benchmarks/results/boot-eof)）*：预先设定的合入门槛为“正序与反序两批共 12 轮中，整文件写和混合吞吐中位数双双改善且各至少 8/12 轮占优”。实测查表版虽然在整文件写上 9/12 轮略快（约 231 → 226 ms），但在混合吞吐上仅赢 6/12 轮，反序批次（`reverse.csv`）中位数甚至从 7,466.50 降至 7,428.68 ops/s——说明在同步 VirtIO I/O 主导的路径上，1 KiB 数据段的 CPU 算术校验并非稳定瓶颈。未达预设门槛，故不合入主线，补丁留档于 `crc.patch`。
 
 ### 6.2 三分支（`main` / `try1` / `try2`）实现来源与本轮整合取舍
 
@@ -299,7 +299,7 @@ flowchart TD
 | **文件提交连续扇区批量写**<br/>（参考 `try2@ae131ce` 的 `data_write_many`） | **已适配采用**<br/>（`try1@d9dff78` `data_write_pair`，不重复合入） | 按 `try1` 既有字节传输接口重写为固定 1,024 B 的 `data_write_pair`，使 `ramfs.c:persist` 与 `vfs_checkpoint` 每次提交从 3 次同步请求降为 2 次；6 轮三方对照写耗时 −31.7%、混合吞吐 +53.7%，且双向跨版本重启兼容。 |
 | **三版本四模块同负载评测框架**<br/>（`try2@246b220` 与 `try1@cd9ccde`） | **已完整对齐采用**<br/>（`compare_disk.c`、`compare_all.py` 等逐字节一致） | 仅在 `BUILD=build-compare COMPARE_RAW=1` 时编译裸盘比较探针，不污染常规 `build/kernel.elf`，支持 `main`/`try1`/`try2` 公平横向比较。 |
 | **4 KiB 整页换页 I/O 与运行期统计**<br/>（`try2@ae131ce` vs `try1@0bae8a9..eab4988`） | **保留 `try1` 原生实现**<br/>（不合入 `try2` 重复代码） | `try1` 更早实现了 4 KiB 整页换页、64 KiB 顺序成组换入、装载期 BSS 批量清零及阶段级 `memobserve`；而 `try2` 默认 `USER_RESIDENT_PAGES=3` 且每次清 `PTE_A` 均执行全局 `sfence.vma`，直接合入会破坏 `try1` 的 32 页驻留预算与 TLB 路径。 |
-| **压力测试与单脚本基准**<br/>（`try2@14e50f5` `memstress.c` / `tests/bench.py`） | **不重复合入**<br/>（由 `try1` 六套件体系覆盖） | `try1` 在 `user/tests/` 下已建立涵盖 5 项内存边界回归、9 场景换页策略、进程生命周期、文件并发及签名裸盘的完整评测套件，覆盖面与校验严格度均超单脚本 `bench.py`。 |
+| **压力测试与单脚本基准**<br/>（`try2@14e50f5` `memstress.c` / `tests/bench.py`） | **不重复合入**<br/>（由 `try1` 六套件体系覆盖） | `try1` 在 `tests/` 下已建立涵盖 5 项内存边界回归、9 场景换页策略、进程生命周期、文件并发及签名裸盘的完整评测套件，覆盖面与校验严格度均超单脚本 `bench.py`。 |
 | **4 KiB 多块 / 64 KiB 文件与块缓存**<br/>（`try2@183f92d`） | **明确不直接合入（暂缓）** | **存在物理扇区硬冲突与热读退化**：① `try2` 将 16 槽文件数据块放在扇区 `1152..3199` 且改魔数末字节为 `0x33`；而在 `try1` 中（[`kernel/include/mm/vm.h`](kernel/include/mm/vm.h)），进程交换区从扇区 `128` 起占用 `128..16511`（仅进程槽 0 第 128 页即位于扇区 `1152`），直接合入会使文件块与交换区互相踩踏并破坏扇区 `96..101` 的恢复区契约；② 在 4 文件 512 次 1 KiB 轮读实测中，`try2` 经 4 行块缓存读取耗时 **33.00 ms**，比 `try1` 内存节点热读（**3.85 ms**）慢约 8.6 倍。未来若扩展大文件，须将多块数据区整体规划在扇区 `16512` 之后并重定义恢复点预算——本分支的按需分配实现正是按这一结论落地的（见 4.3）。 |
 | **多级目录树、`mkdir`、`seek`、`unlink`**<br/>（`try2@183f92d`、`cf62a52`） | **暂缓引入** | 上述接口在 `try2` 中深度耦合于 4 KiB 多块目录结构（槽 0 固定为根目录）；移植到 `try1` 还需重新定义打开句柄与 `checkpoint`/`unwrite` 在文件被删除、截断或变长偏移写入时的冲突语义。本轮遵循不重写内核算法的原则予以暂缓。 |
 | **按需分配的动态文件区**<br/>（本轮 `try2` 落地，见 4.3） | **已实现并合入本分支** | 按上一行结论把数据区整体规划到扇区 `16512` 之后、上界止于裸盘测试区 `65536`，恢复点仍留在 `96..101`；inode 数按容量折算（16 MiB 盘 1024 个）、文件数据按 1 KiB 块按需分配、写时复制 + 双 Bank 元数据提交。`make`、`make test-fs`、`make test-recovery` 在本分支全部通过。 |
@@ -319,7 +319,7 @@ make test TEST_REPEAT=2        # 快速运行全套 6 阶段功能回归与性�
 make run DATA_DISK="$(mktemp)" # 使用全新临时数据盘启动交互式内核监视器
 ```
 
-> 完整的六阶段测试流程、各子系统单跑命令、CSV 字段字典与横向对比复现步骤，请参阅 **[EastOS 测试手册](user/tests/README.md)**。源码级联调可在两个终端先后执行 `make debug` 与 `make gdb`。
+> 完整的六阶段测试流程、各子系统单跑命令、CSV 字段字典与横向对比复现步骤，请参阅 **[EastOS 测试手册](tests/README.md)**。源码级联调可在两个终端先后执行 `make debug` 与 `make gdb`。
 
 ### 7.2 三分钟交互式现场演示（直观核对四项机制）
 
@@ -351,7 +351,7 @@ halt
 
 | 路径 | 核心职责与阅读入口 |
 | --- | --- |
-| [`Makefile`](Makefile) | 交叉编译规则、用户 ELF 与 `boot.tar` 打包、`make run/debug/gdb` 及全部 `make test*` 目标（含隔离构建 `build-compare/`）。 |
+| [`Makefile`](Makefile) · [`tests/tests.mk`](tests/tests.mk) | 根目录 `Makefile` 负责核心内核、用户态程序与 `boot.tar` 打包及 `run/debug/gdb`；测试负载编译、隔离对比构建 `build-compare/` 与全部 `make test*` 目标解耦在 `tests/tests.mk`。 |
 | [`kernel/boot/`](kernel/boot/) · [`kernel/arch/riscv/`](kernel/arch/riscv/) | 裸机汇编入口 `entry.S`、M→S 态初始化 `start.c`、10 ms 机器态定时器 `mtimer.S`、陷入与用户态切换 `trap_entry.S` / `user_entry.S`。 |
 | [`kernel/main.c`](kernel/main.c) · [`kernel/console/`](kernel/console/) | `kernel_main` 初始化序列、`printk` 格式化输出，以及监视器命令分发 `commands.c`。 |
 | [`kernel/mm/`](kernel/mm/) | `page.c`（4 KiB 页与 64 KiB 块双层位图分配器）、`vm.c`（Sv39 地址空间、4 KiB Clock、64 KiB 成组换入、`memobserve` 与缺页基准）、`mem_bench.c`。 |
@@ -361,7 +361,8 @@ halt
 | [`kernel/drivers/`](kernel/drivers/) | `block/virtio.c`（现代 `virtio-mmio` 双盘同步驱动及签名裸盘测试防线）、`block/disk_bench.c`、`block/compare_disk.c`、`serial/uart16550.c`。 |
 | [`kernel/include/`](kernel/include/) | 按子系统组织的头文件；系统调用编号集中见 [`compat/stubs.h`](kernel/include/compat/stubs.h)，内存与交换区布局见 [`mm/vm.h`](kernel/include/mm/vm.h) 与 [`proc/process.h`](kernel/include/proc/process.h)。 |
 | [`user/`](user/) | 交互式 `shell.S`、内嵌自检样例 `hello.S`、选择性撤回演示负载 `revision.S`、用户态链接脚本 `user.ld` / `memory.ld`。 |
-| [`user/tests/`](user/tests/) | **[统一测试手册](user/tests/README.md)**、来宾测试负载 `guest/`、宿主机自动化驱动 `host/`，以及历次对照原始数据与日志 `results/`。 |
+| [`tests/`](tests/) | **[统一测试手册](tests/README.md)**、独立测试构建规则 [`tests/tests.mk`](tests/tests.mk)、来宾测试负载 `guest/`、宿主机自动化驱动 `host/` 与环境检查脚本 `check-env.sh`。 |
+| [`benchmarks/results/`](benchmarks/results/) | 历次对照实验保留的逐轮原始 CSV、完整回归串口日志、离线对比图表与候选方案补丁。 |
 
 ---
 

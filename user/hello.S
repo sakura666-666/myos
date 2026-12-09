@@ -19,6 +19,6 @@ user_ro_test:
     unimp
 .Lmessage:
     .ascii "hello EastOS\n"
-#include "tests/guest/workers.inc"
+#include "../tests/guest/workers.inc"
 user_image_end:
 .option pop
