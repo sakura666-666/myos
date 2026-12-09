@@ -66,6 +66,7 @@ void vfs_info(void);
 #define DFS_F_APPEND 1u
 #define DFS_F_TRUNC 2u
 #define DFS_F_EXCL 4u
+#define DFS_BACKEND 0x80000000u
 int dfs_open(const char *path, bool create, u32 flags, struct file_handle *file);
 int dfs_close(struct file_handle *file);
 i64 dfs_read(struct file_handle *file, void *dst, usize len);
