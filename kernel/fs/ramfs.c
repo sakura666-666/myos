@@ -108,14 +108,14 @@ static int persist(struct vnode *slot,struct vnode *next) {
 /* ---------------- 动态文件区：4 KiB 块、inode、位图 ---------------- */
 
 #define DYN_DATA 16512UL
-#define DYN_META_SECTORS 512
+#define DYN_META_SECTORS 520
 #define DYN_SUPER_OFF 0
 #define DYN_IBITMAP_OFF 1
 #define DYN_BBITMAP_OFF 2
 #define DYN_BBITMAP_SECTORS 64
 #define DYN_ITABLE_OFF 66
-#define DYN_ITABLE_SECTORS 256
-#define DYN_DTABLE_OFF 322
+#define DYN_ITABLE_SECTORS 384
+#define DYN_DTABLE_OFF 450
 #define DYN_DTABLE_SECTORS 64
 #define DYN_INODES 1024
 #define DYN_BLOCKS_MAX 262144
@@ -131,13 +131,13 @@ _Static_assert(sizeof(struct dyn_super) == 512, "dynamic superblock");
 
 struct dinode {
     u32 size;
-    u32 direct[20];
+    u32 direct[32];
     u32 ind1, ind2;
     u16 flags;
     u16 reserved;
-    u8 padding[32];
+    u8 padding[48];
 };
-_Static_assert(sizeof(struct dinode) == 128, "dynamic inode");
+_Static_assert(sizeof(struct dinode) == 192, "dynamic inode");
 
 struct dentry {
     char name[28];
@@ -175,10 +175,13 @@ static void bit_clear(u8 *map, u32 bit) {
 }
 
 static int dyn_sync_inode(u16 ino) {
-    u8 buf[512];
-    u32 base = (ino / 4) * 4;
+    u8 buf[1536];
+    u32 base = (ino / 8) * 8;
+    u32 sector = dyn_meta + DYN_ITABLE_OFF + (ino / 8) * 3;
     memcpy(buf, &dinodes[base], sizeof(buf));
-    return block_write(dyn_meta + DYN_ITABLE_OFF + ino / 4, buf);
+    for (unsigned i = 0; i < 3; ++i)
+        if (block_write(sector + i, buf + i * 512)) return -K_EINVAL;
+    return 0;
 }
 static int dyn_sync_dentry(u32 slot) {
     u8 buf[512];
@@ -275,7 +278,7 @@ static void dyn_free_block(u32 block) {
 static i64 dyn_block(u16 ino, u32 logical, bool create, u32 *out) {
     struct dinode *ip = &dinodes[ino];
     *out = 0;
-    if (logical < 20) {
+    if (logical < 32) {
         if (!ip->direct[logical]) {
             if (!create) return 0;
             i64 block = dyn_alloc_block(false);
@@ -285,7 +288,7 @@ static i64 dyn_block(u16 ino, u32 logical, bool create, u32 *out) {
         *out = ip->direct[logical];
         return 0;
     }
-    logical -= 20;
+    logical -= 32;
     if (logical < DYN_PTRS) {
         if (!ip->ind1) {
             if (!create) return 0;
@@ -394,7 +397,7 @@ static i64 dyn_write_bytes(u16 ino, usize offset, const void *src, usize len) {
 
 static void dyn_remove(u16 ino) {
     struct dinode *ip = &dinodes[ino];
-    for (unsigned i = 0; i < 20; ++i)
+    for (unsigned i = 0; i < 32; ++i)
         if (ip->direct[i]) dyn_free_block(ip->direct[i]);
     if (ip->ind1) {
         if (!swap_transfer_page(dyn_sector(ip->ind1), dyn_map, false)) {
