@@ -1,39 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="556" height="427" viewBox="0 0 556 427" role="img" aria-labelledby="title desc">
-  <title id="title">3 GiB 镜像的空间去向</title>
-  <desc id="desc">扇区按地址顺序排列，行高不代表容量。数据区从扇区 20610 开始，末尾余六个扇区。</desc>
-  <rect width="556" height="427" rx="12" fill="#f4f7f7"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="335" viewBox="0 0 620 335" role="img" aria-labelledby="title desc">
+  <title id="title">3 GiB 数据盘：哪些扇区能组成文件块？</title>
+  <desc id="desc">上层是整盘地址带，下层放大盘头四部分。数据从扇区 20610 开始，每八扇区为一块，盘尾剩六扇区。</desc>
+  <defs>
+    <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 8 4 0 8Z" fill="#526e77"/>
+    </marker>
+  </defs>
+  <rect width="620" height="335" rx="12" fill="#f7f9f8"/>
   <g font-family="system-ui, sans-serif">
-    <text x="20" y="34" font-size="24" font-weight="700" fill="#203b44">3 GiB 镜像的空间去向</text>
-    <text x="20" y="63" font-size="16" fill="#203b44">几何示意 · 每扇区 512 B · 按地址排列，行高不按比例</text>
-    <text x="20" y="97" font-size="15" font-weight="700" fill="#203b44">扇区（含两端）</text>
-    <text x="211" y="97" font-size="15" font-weight="700" fill="#203b44">用途</text>
-    <text x="446" y="97" font-size="15" font-weight="700" fill="#203b44">容量 / 粒度</text>
-    <rect x="12" y="108" width="532" height="32" rx="4" fill="#edf2f2"/>
-    <text x="20" y="130" font-size="16" fill="#203b44">0–127</text>
-    <text x="211" y="130" font-size="16" fill="#203b44">保留区与恢复点</text>
-    <text x="446" y="130" font-size="16" fill="#203b44">64 KiB</text>
-    <rect x="12" y="142" width="532" height="32" rx="4" fill="#e5edee"/>
-    <text x="20" y="164" font-size="16" fill="#203b44">128–16,511</text>
-    <text x="211" y="164" font-size="16" fill="#203b44">进程交换区</text>
-    <text x="446" y="164" font-size="16" fill="#203b44">8 MiB</text>
-    <rect x="12" y="176" width="532" height="32" rx="4" fill="#edf2f2"/>
-    <text x="20" y="198" font-size="16" fill="#203b44">16,512–16,513</text>
-    <text x="211" y="198" font-size="16" fill="#203b44">两份超级块</text>
-    <text x="446" y="198" font-size="16" fill="#203b44">1 KiB</text>
-    <rect x="12" y="210" width="532" height="32" rx="4" fill="#e5edee"/>
-    <text x="20" y="232" font-size="16" fill="#203b44">16,514–20,609</text>
-    <text x="211" y="232" font-size="16" fill="#203b44">2,048 个 inode × 双 Bank</text>
-    <text x="446" y="232" font-size="16" fill="#203b44">2 MiB</text>
-    <rect x="12" y="244" width="532" height="32" rx="4" fill="#c1e5d9"/>
-    <text x="20" y="266" font-size="16" fill="#203b44">20,610–6,291,449</text>
-    <text x="211" y="266" font-size="16" font-weight="700" fill="#203b44">783,855 个完整数据块</text>
-    <text x="446" y="266" font-size="16" fill="#203b44">每块 4 KiB</text>
-    <rect x="12" y="278" width="532" height="32" rx="4" fill="#e5edee"/>
-    <text x="20" y="300" font-size="16" fill="#203b44">6,291,450–6,291,455</text>
-    <text x="211" y="300" font-size="16" fill="#203b44">末尾不足一个块</text>
-    <text x="446" y="300" font-size="16" fill="#203b44">3 KiB</text>
-    <text x="20" y="348" font-size="19" font-weight="700" fill="#203b44">6,291,456 − 20,610 ＝ 6,270,846 个扇区</text>
-    <text x="20" y="379" font-size="17" fill="#203b44">每 8 扇区组成 1 块，余 6 扇区。</text>
-    <text x="20" y="409" font-size="17" font-weight="700" fill="#203b44">783,855 块 × 4 KiB ≈ 3061.93 MiB，日志取整为 3061 MiB</text>
+    <text x="22" y="37" text-anchor="start" font-size="24" fill="#344f66" font-weight="700">3 GiB 数据盘</text>
+    <text x="598" y="35" text-anchor="end" font-size="16" fill="#526e77">地址从左向右 · 分区不按比例</text>
+    <text x="22" y="77" text-anchor="start" font-size="18" fill="#183b45">扇区 0</text>
+    <text x="128" y="77" text-anchor="start" font-size="18" fill="#183b45">20,610</text>
+    <text x="598" y="77" text-anchor="end" font-size="18" fill="#183b45">6,291,455</text>
+    <rect x="22" y="88" width="102" height="49" rx="4" fill="#ffe4b7" stroke="none"/>
+    <rect x="127" y="88" width="443" height="49" rx="4" fill="#16685f" stroke="none"/>
+    <rect x="573" y="88" width="25" height="49" rx="4" fill="#b4c2c7" stroke="none"/>
+    <text x="73" y="119" text-anchor="middle" font-size="19" fill="#183b45">盘头</text>
+    <text x="349" y="119" text-anchor="middle" font-size="20" fill="white" font-weight="700">783,855 个文件数据块</text>
+    <path d="M22 142 V172 M124 142 L598 178" fill="none" stroke="#af9975" stroke-width="1.7" stroke-dasharray="4 4"/>
+    <path d="M585 140 V153 H505" fill="none" stroke="#526e77" stroke-width="1.7" marker-end="url(#tip)"/>
+    <text x="499" y="159" text-anchor="end" font-size="16" fill="#183b45">余 6 扇区</text>
+    <rect x="22" y="181" width="103" height="63" rx="4" fill="#f7edd7" stroke="none"/>
+    <text x="73.5" y="207" text-anchor="middle" font-size="17" fill="#183b45">保留 / 恢复</text>
+    <text x="73.5" y="231" text-anchor="middle" font-size="17" fill="#344f66" font-weight="700">64 KiB</text>
+    <rect x="129" y="181" width="137" height="63" rx="4" fill="#ffdf9e" stroke="none"/>
+    <text x="197.5" y="207" text-anchor="middle" font-size="17" fill="#183b45">交换区</text>
+    <text x="197.5" y="231" text-anchor="middle" font-size="17" fill="#344f66" font-weight="700">8 MiB</text>
+    <rect x="270" y="181" width="117" height="63" rx="4" fill="#e2e7ec" stroke="none"/>
+    <text x="328.5" y="207" text-anchor="middle" font-size="17" fill="#183b45">双超级块</text>
+    <text x="328.5" y="231" text-anchor="middle" font-size="17" fill="#344f66" font-weight="700">1 KiB</text>
+    <rect x="391" y="181" width="207" height="63" rx="4" fill="#dce8ef" stroke="none"/>
+    <text x="494.5" y="207" text-anchor="middle" font-size="17" fill="#183b45">inode 双 Bank</text>
+    <text x="494.5" y="231" text-anchor="middle" font-size="17" fill="#344f66" font-weight="700">2 MiB</text>
+    <text x="22" y="270" text-anchor="start" font-size="16" fill="#526e77">盘头放大</text>
+    <text x="598" y="270" text-anchor="end" font-size="16" fill="#526e77">2,048 项 × 2 份 × 512 B</text>
+    <path d="M22 284 H598" fill="none" stroke="#cfdbdc" stroke-width="1.7"/>
+    <text x="310" y="316" text-anchor="middle" font-size="18" fill="#16685f" font-weight="700">783,855 × 4 KiB  ≈  3061.93 MiB  →  日志显示 3061 MiB</text>
   </g>
 </svg>

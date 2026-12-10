@@ -1,38 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="520" height="404" viewBox="0 0 520 404" role="img" aria-labelledby="title desc">
-  <title id="title">64 KiB 成组换入，4 KiB 逐页回收</title>
-  <desc id="desc">单次成组读取覆盖一个缺页和十五个预读邻页。稳态顺扫九十六页时，三次成组读和四十八次单页读合计五十一次交换读。</desc>
-  <rect width="520" height="404" rx="12" fill="#f4f7f7"/>
-  <g font-family="system-ui, sans-serif" fill="#173139">
-    <text x="24" y="37" font-size="23" font-weight="700">一次读入 16 页，随后逐页管理</text>
-    <text x="24" y="72" font-size="16">机制示意 · 成功触发一次 64 KiB 交换读</text>
-    <path d="M26 99v-8h466v8" fill="none" stroke="#477077" stroke-width="2"/>
-    <rect x="25" y="105" width="26" height="35" rx="3" fill="#17675f"/>
-    <rect x="54.5" y="105" width="26" height="35" rx="3" fill="#b0d6ce"/>
-    <rect x="84" y="105" width="26" height="35" rx="3" fill="#b0d6ce"/>
-    <rect x="113.5" y="105" width="26" height="35" rx="3" fill="#b0d6ce"/>
-    <rect x="143" y="105" width="26" height="35" rx="3" fill="#b0d6ce"/>
-    <rect x="172.5" y="105" width="26" height="35" rx="3" fill="#b0d6ce"/>
-    <rect x="202" y="105" width="26" height="35" rx="3" fill="#b0d6ce"/>
-    <rect x="231.5" y="105" width="26" height="35" rx="3" fill="#b0d6ce"/>
-    <rect x="261" y="105" width="26" height="35" rx="3" fill="#b0d6ce"/>
-    <rect x="290.5" y="105" width="26" height="35" rx="3" fill="#b0d6ce"/>
-    <rect x="320" y="105" width="26" height="35" rx="3" fill="#b0d6ce"/>
-    <rect x="349.5" y="105" width="26" height="35" rx="3" fill="#b0d6ce"/>
-    <rect x="379" y="105" width="26" height="35" rx="3" fill="#b0d6ce"/>
-    <rect x="408.5" y="105" width="26" height="35" rx="3" fill="#b0d6ce"/>
-    <rect x="438" y="105" width="26" height="35" rx="3" fill="#b0d6ce"/>
-    <rect x="467.5" y="105" width="26" height="35" rx="3" fill="#b0d6ce"/>
-    <text x="24" y="168" font-size="17">首格为缺页，后 15 格为预读邻页。</text>
-    <text x="24" y="196" font-size="17">每格独立映射 4 KiB，Clock 可单独回收。</text>
-    <path d="M24 217h472" stroke="#bdccce"/>
-    <text x="24" y="246" font-size="18" font-weight="700">仓库实测 · 满槽后顺扫 96 页</text>
-    <text x="24" y="275" font-size="16">强制单页</text>
-    <rect x="108" y="260" width="288" height="18" rx="3" fill="#546e79"/>
-    <text x="407" y="275" font-size="17">96 次读</text>
-    <text x="24" y="310" font-size="16">允许成组</text>
-    <rect x="108" y="295" width="153" height="18" rx="3" fill="#17675f"/>
-    <text x="272" y="310" font-size="17">51 次读</text>
-    <text x="24" y="350" font-size="17">48 次单页读 ＋ 3 次成组读 ＝ 51 次</text>
-    <text x="24" y="380" font-size="17">3 组各命中 15 个邻页，共省 45 次交换读。</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="298" viewBox="0 0 620 298" role="img" aria-labelledby="title desc">
+  <title id="title">同一批页：一次读盘，逐页回收</title>
+  <desc id="desc">成组成功时，一次 64 KiB 交换读得到连续块，拆为十六个各有叶子页表项的 4 KiB 页框。示例仅回收其中一个冷干净页。</desc>
+  <defs>
+    <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 8 4 0 8Z" fill="#526e77"/>
+    </marker>
+  </defs>
+  <rect width="620" height="298" rx="12" fill="#f7f9f8"/>
+  <g font-family="system-ui, sans-serif">
+    <text x="22" y="37" text-anchor="start" font-size="24" fill="#344f66" font-weight="700">一次读盘，逐页回收</text>
+    <text x="598" y="35" text-anchor="end" font-size="16" fill="#526e77">成组换入成功路径</text>
+    <text x="22" y="88" text-anchor="start" font-size="18" fill="#183b45">交换区</text>
+    <rect x="137" y="60" width="461" height="42" rx="4" fill="#16685f" stroke="none"/>
+    <text x="367" y="87" text-anchor="middle" font-size="20" fill="white" font-weight="700">连续 64 KiB</text>
+    <path d="M365 105 V147" fill="none" stroke="#526e77" stroke-width="1.7" marker-end="url(#tip)"/>
+    <text x="380" y="132" text-anchor="start" font-size="17" fill="#183b45">一次同步读，拆为 16 页</text>
+    <text x="22" y="175" text-anchor="start" font-size="18" fill="#183b45">驻留页框</text>
+    <rect x="137" y="152" width="26" height="31" rx="2" fill="#344f66" stroke="none"/>
+    <rect x="166" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
+    <rect x="195" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
+    <rect x="224" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
+    <rect x="253" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
+    <rect x="282" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
+    <rect x="311" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
+    <rect x="340" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
+    <rect x="369" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
+    <rect x="398" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
+    <rect x="427" y="152" width="26" height="31" rx="2" fill="#ffe4b7" stroke="#ac7429"/>
+    <rect x="456" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
+    <rect x="485" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
+    <rect x="514" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
+    <rect x="543" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
+    <rect x="572" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
+    <path d="M150 187 V199 H175" fill="none" stroke="#526e77" stroke-width="1.7"/>
+    <text x="180" y="205" text-anchor="start" font-size="16" fill="#344f66">触发缺页，其余 15 页预读</text>
+
+    <text x="22" y="236" text-anchor="start" font-size="18" fill="#183b45">Clock 回收</text>
+    <path d="M440 186 V215" fill="none" stroke="#526e77" stroke-width="1.7" marker-end="url(#tip)"/>
+    <rect x="328" y="220" width="249" height="37" rx="4" fill="#fff0d6" stroke="none"/>
+    <text x="452" y="245" text-anchor="middle" font-size="17" fill="#76521c" font-weight="700">单独移出一个冷干净页</text>
+    <text x="22" y="282" text-anchor="start" font-size="18" fill="#344f66" font-weight="700">每格 4 KiB，各有一条页表项；其余页保持映射。</text>
   </g>
 </svg>

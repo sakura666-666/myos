@@ -1,31 +1,40 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="556" height="476" viewBox="0 0 556 476" role="img" aria-labelledby="title desc">
-  <title id="title">睡眠到期后，谁接着运行？</title>
-  <desc id="desc">单核机制示意。正在运行的 A 被定时器中断，到期前台借用 B 的轮次，然后常规派发 B。</desc>
-  <rect width="556" height="476" rx="12" fill="#f4f7f7"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="310" viewBox="0 0 620 310" role="img" aria-labelledby="title desc">
+  <title id="title">提前唤醒与轮转借位</title>
+  <desc id="desc">示意中后台 A 的时间片长十毫秒，前台在一毫秒后到期。中断后前台借用 B 的轮次，前台再次睡眠时常规派发 B。</desc>
+  <defs>
+    <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 8 4 0 8Z" fill="#526e77"/>
+    </marker>
+  </defs>
+  <rect width="620" height="310" rx="12" fill="#f7f9f8"/>
   <g font-family="system-ui, sans-serif">
-    <text x="20" y="36" font-size="24" font-weight="700" fill="#203b44">睡眠到期后，谁接着运行？</text>
-    <text x="20" y="65" font-size="16" fill="#203b44">单核时序示意 · 前台睡眠 / 两个后台就绪 · 非实测轨迹</text>
-    <rect x="31" y="96" width="3" height="285" rx="0" fill="#86a9a6"/>
-    <circle cx="32" cy="99" r="7" fill="#197265"/>
-    <text x="52" y="104" font-size="16" font-weight="700" fill="#203b44">t₀</text>
-    <text x="164" y="104" font-size="20" font-weight="700" fill="#203b44">后台 A 开始运行</text>
-    <text x="52" y="131" font-size="17" fill="#203b44">前台已睡眠，距到期 1 ms；A 的时间片为 10 ms。</text>
-    <text x="52" y="155" font-size="16" fill="#203b44">mtimecmp 取较早时刻：t₀ + 1 ms。</text>
-    <circle cx="32" cy="189" r="7" fill="#197265"/>
-    <text x="52" y="194" font-size="16" font-weight="700" fill="#203b44">t₀ + 1 ms</text>
-    <text x="164" y="194" font-size="20" font-weight="700" fill="#203b44">闹钟到期，A 回到就绪态</text>
-    <text x="52" y="221" font-size="17" fill="#203b44">机器定时器转发软件中断，调度器重新选任务。</text>
-    <text x="52" y="245" font-size="16" fill="#203b44">此例中，下一个普通就绪槽属于后台 B。</text>
-    <circle cx="32" cy="279" r="7" fill="#bc662c"/>
-    <text x="52" y="284" font-size="16" font-weight="700" fill="#203b44">随后</text>
-    <text x="164" y="284" font-size="20" font-weight="700" fill="#203b44">前台借 B 的轮次</text>
-    <text x="52" y="311" font-size="17" fill="#203b44">前台已经到期，获准先运行；游标仍指向 B。</text>
-    <text x="52" y="335" font-size="16" fill="#203b44">这次借位关闭提前派发，防止连续借位。</text>
-    <circle cx="32" cy="369" r="7" fill="#197265"/>
-    <text x="52" y="374" font-size="16" font-weight="700" fill="#203b44">前台让出后</text>
-    <text x="164" y="374" font-size="20" font-weight="700" fill="#203b44">后台 B 获得常规派发</text>
-    <text x="52" y="401" font-size="17" fill="#203b44">假设前台再次睡眠，调度器回到保留的槽。</text>
-    <text x="52" y="425" font-size="16" fill="#203b44">B 开始运行，游标前移，重新允许提前唤醒。</text>
-    <text x="20" y="459" font-size="16" fill="#203b44">到期触发重新调度；实际派发还需经过中断与内核处理。</text>
+    <text x="22" y="36" text-anchor="start" font-size="24" fill="#344f66" font-weight="700">提前唤醒与轮转借位</text>
+    <text x="598" y="35" text-anchor="end" font-size="16" fill="#526e77">机制示意 · 横轴不按比例</text>
+    <text x="22" y="76" text-anchor="start" font-size="18" fill="#183b45">定时器</text>
+    <path d="M112 70 H592" fill="none" stroke="#526e77" stroke-width="1.7" marker-end="url(#tip)"/>
+    <path d="M113 66 V77 M245 65 V78 M563 65 V78" fill="none" stroke="#68808a" stroke-width="1.7"/>
+    <text x="115" y="101" text-anchor="middle" font-size="17" fill="#183b45">0</text>
+    <text x="245" y="101" text-anchor="middle" font-size="17" fill="#16685f" font-weight="700">1 ms 到期</text>
+    <text x="549" y="101" text-anchor="middle" font-size="16" fill="#183b45">A 原片末 10 ms</text>
+    <path d="M245 107 V140" fill="none" stroke="#526e77" stroke-width="1.7" marker-end="url(#tip)"/>
+    <text x="252" y="129" text-anchor="start" font-size="16" fill="#526e77">mtimecmp 中断</text>
+    <text x="22" y="174" text-anchor="start" font-size="18" fill="#183b45">CPU</text>
+    <rect x="112" y="146" width="130" height="42" rx="4" fill="#344f66" stroke="none"/>
+    <text x="177" y="173" text-anchor="middle" font-size="18" fill="white" font-weight="700">后台 A</text>
+    <rect x="245" y="146" width="22" height="42" rx="4" fill="#c7d1d3" stroke="none"/>
+    <rect x="267" y="146" width="143" height="42" rx="4" fill="#16685f" stroke="none"/>
+    <text x="338" y="173" text-anchor="middle" font-size="18" fill="white" font-weight="700">前台借位</text>
+    <rect x="413" y="146" width="185" height="42" rx="4" fill="#344f66" stroke="none"/>
+    <text x="505" y="173" text-anchor="middle" font-size="18" fill="white" font-weight="700">后台 B</text>
+    <path d="M412 142 V117 H474" fill="none" stroke="#526e77" stroke-width="1.7"/>
+    <text x="479" y="122" text-anchor="start" font-size="16" fill="#526e77">前台再睡眠</text>
+    <text x="22" y="230" text-anchor="start" font-size="18" fill="#183b45">轮转游标</text>
+    <rect x="112" y="204" width="298" height="40" rx="4" fill="#d2e8e2" stroke="none"/>
+    <text x="261" y="230" text-anchor="middle" font-size="18" fill="#16685f" font-weight="700">指向 B · 借位时原地保留</text>
+    <rect x="413" y="204" width="185" height="40" rx="4" fill="#dce8ef" stroke="none"/>
+    <text x="505" y="230" text-anchor="middle" font-size="17" fill="#344f66" font-weight="700">派发 B，游标前移</text>
+    <path d="M267 246 v6 h143 v-6" fill="none" stroke="#526e77" stroke-width="1.7"/>
+    <text x="339" y="272" text-anchor="middle" font-size="16" fill="#526e77">借位期间暂停插队</text>
+    <text x="310" y="294" text-anchor="middle" font-size="17" fill="#183b45">灰段为中断与派发开销；B 开始运行后可响应下一次到期。</text>
   </g>
 </svg>
