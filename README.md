@@ -154,7 +154,21 @@ flowchart TD
 | `16512 .. 设备容量` | 16 MiB 盘 7 MiB、256 MiB 盘 245 MiB、3 GiB 盘 3061 MiB | 按需分配文件区（`ramfs.c`） | 2 扇区双份超级块（代数 + CRC32）+ 按容量折算的 inode 表（每 4 个数据块 1 个 inode，最多 2048 项；内存静态表为 1 MiB，盘上双 Bank 在满配时共占 2 MiB）+ **4 KiB 数据块**；inode 两个 512 B Bank 奇偶交替，块先写、元数据后发布；起点即 `SWAP_SECTOR(USER_TASK_LIMIT, 0) = 16512`，上界默认就是设备容量，只有扇区 `65535` 带裸盘压测签名的 64 MiB 基准镜像才退到扇区 `65536` 给压测区让路 |
 | `65535` 及 `65536 .. 131071` | 后 32 MiB | 裸盘基准专用（仅 64 MiB 临时盘） | 扇区 `65535` 存放签名 `EASTOS-DISKBENCH-SCRATCH-V1`，内核双重校验通过后才允许在 `[65536, 131072)` 执行裸盘压测 |
 
-![3 GiB 数据盘的扇区布局与可分配容量](docs/images/disk-layout-3g.svg)
+```mermaid
+flowchart TD
+    subgraph Device["可写数据盘 east-data.img · 3 GiB"]
+        Disk[("整盘容量<br/>6,291,456 扇区")]
+        Prefix["保留与恢复点 64 KiB<br/>进程交换区 8 MiB"]
+        Meta["双超级块 1 KiB<br/>inode 双 Bank 2 MiB"]
+    end
+
+    Disk -->|"读设备容量"| Geo["ramfs.c · geometry<br/>数据区起点：扇区 20610"]
+    Prefix -->|"扣除 16,512 扇区"| Geo
+    Meta -->|"扣除 4,098 扇区"| Geo
+    Geo -->|"每 8 扇区一块"| Blocks[("783,855 个数据块 × 4 KiB")]
+    Geo -. "未满一块" .-> Tail["盘尾 6 扇区"]
+    Blocks -->|"3061.93 MiB 向下取整"| Log["格式化日志：3061 MiB"]
+```
 
 3 GiB 空盘扣除前置区域、盘上元数据与末尾 6 个扇区后，可分配 783,855 个完整数据块；格式化日志将块容量向下取整到 3061 MiB。[容量计算与日志输出](kernel/fs/ramfs.c) · [容量验证记录](tests/README.md)
 
@@ -246,7 +260,23 @@ flowchart TD
   - 第二步（叠加动态 `mtimecmp` 提前唤醒，`fe9bd1f`，3 轮全排列混合干扰测试）：在 **CPU 循环、64 页内存扫描、64 B 小文件同步写**三种后台负载下，前台 P95 额外唤醒延迟从固定 10 ms 周期时的 **9.283 / 9.115 / 9.389 ms** 进一步压降至 **0.209 ms（−97.7%）/ 0.615 ms（−93.3%）/ 0.536 ms（−94.3%）**；CPU 组后台总工作量中位数达 5,687,042 块（无吞吐退化），内存扫描组在稳态成组换入协同下后台完成量反升 **13.8%**。
 - **适用条件与代价**：在内核态执行同步 VirtIO 轮询（如缺页换页或文件写盘等待宿主 I/O 完成）期间，S-mode 处于关中断或不可抢占临界路径，若宿主机发生存储抖动，单次唤醒仍可能观察到偶发 20–30 ms 尾部毛刺；多睡眠进程同时密集到期与多核扩展性尚未验证，故定位于单核软实时响应优化而非硬实时上界保证。
 
-![mtimecmp 到期后前台借位、后台接续的时序示意](docs/images/mtimecmp-wakeup.svg)
+```mermaid
+sequenceDiagram
+    participant HW as CLINT / mtimer.S
+    participant K as 调度器 process.c
+    participant A as 后台 A
+    participant F as 前台
+    participant B as 后台 B
+    Note over K,B: 前台已睡眠，下一普通槽为 B
+    K->>HW: mtimecmp 取较早者：1 ms 到期 / 10 ms 片末
+    K->>A: 常规派发
+    HW-->>K: 到期：MTIP 转发为 SSIP
+    Note over K,A: A 返回就绪态
+    K->>F: 借 B 的轮次先运行
+    Note over K,B: 游标停在 B，暂停连续借位
+    F->>K: 再次 sleep
+    K->>B: 常规派发，游标前移
+```
 
 定时器打断的是正在运行的后台 A；前台借用的是轮转游标接下来指向的 B 的轮次，所以前台再次睡眠后，先获得常规派发的是 B。[调度与定时器编程](kernel/proc/process.c) · [机器态中断转发](kernel/arch/riscv/mtimer.S) · [混合负载测量](tests/host/wake_mixed.py)
 

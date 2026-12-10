@@ -25,7 +25,25 @@ EastOS 从零构建在 QEMU `virt`（单核 RV64GC、128 MiB RAM、10 MHz 时基
   - **64 KiB 装载期 BSS 批量清零（`diskelf.c`）**：装载前按 64 KiB 整块清零交换后备区（`swap_zero_range`，请求 **1,536 → 12 次**，`memseq.elf` 端到端 **443.65 → 85.87 ms，−80.6%**），配合 EOF 空读零调页（消除 160 次无谓换页）。
 - **收益与代价**：稳态满槽 96 页顺扫交换读请求 **96 → 51 次（−46.9%）**；相邻 32 页提速 **−33.8%**；若预读后立刻跳读，多读的 44–60 KiB 及未用淘汰页数由 `memobserve` / `memobserve-single` 如实记账。
 
-![成组交换读与逐页回收示意，以及满槽顺扫 96 页的交换读请求数对照](docs/images/swap-in-steady.svg)
+```mermaid
+flowchart TD
+    Fault["用户数据缺页"] -->|"异常进入内核"| Decide
+    Swap[("进程交换区<br/>VirtIO 数据盘")]
+
+    subgraph Kernel["S-mode 换入路径 · vm.c"]
+        Decide["resolve_data_fault<br/>检查顺序访问与组边界"]
+        Group["read_page_group<br/>准备 16 个驻留槽"]
+        Single["data_page<br/>只恢复缺页"]
+        Decide -->|"成组候选"| Group
+        Decide -->|"单页或成组回退"| Single
+    end
+
+    Swap -->|"一次 64 KiB 读"| Group
+    Swap -->|"一次 4 KiB 读"| Single
+    Group -->|"连续块拆为 16 个页框"| PTE["Sv39 叶子页表<br/>每条映射 4 KiB"]
+    Single -->|"1 个页框"| PTE
+    PTE -->|"按页检查访问位、脏位"| Clock["Clock 逐页回收"]
+```
 
 在 `memsteady.elf` 的 `steady_scan` 阶段，3 次成组读覆盖了随后访问的 45 个邻页，交换读从 96 次减至 51 次，回收粒度仍为 4 KiB。[换入实现](kernel/mm/vm.c) · [稳态对照测试](tests/host/mem_strategies.py) · [完整报告（见 §4.1 实测收益）](README.md)
 

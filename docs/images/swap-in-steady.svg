@@ -1,44 +1,107 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="620" height="298" viewBox="0 0 620 298" role="img" aria-labelledby="title desc">
-  <title id="title">同一批页：一次读盘，逐页回收</title>
-  <desc id="desc">成组成功时，一次 64 KiB 交换读得到连续块，拆为十六个各有叶子页表项的 4 KiB 页框。示例仅回收其中一个冷干净页。</desc>
-  <defs>
-    <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0 0 8 4 0 8Z" fill="#526e77"/>
-    </marker>
-  </defs>
-  <rect width="620" height="298" rx="12" fill="#f7f9f8"/>
-  <g font-family="system-ui, sans-serif">
-    <text x="22" y="37" text-anchor="start" font-size="24" fill="#344f66" font-weight="700">一次读盘，逐页回收</text>
-    <text x="598" y="35" text-anchor="end" font-size="16" fill="#526e77">成组换入成功路径</text>
-    <text x="22" y="88" text-anchor="start" font-size="18" fill="#183b45">交换区</text>
-    <rect x="137" y="60" width="461" height="42" rx="4" fill="#16685f" stroke="none"/>
-    <text x="367" y="87" text-anchor="middle" font-size="20" fill="white" font-weight="700">连续 64 KiB</text>
-    <path d="M365 105 V147" fill="none" stroke="#526e77" stroke-width="1.7" marker-end="url(#tip)"/>
-    <text x="380" y="132" text-anchor="start" font-size="17" fill="#183b45">一次同步读，拆为 16 页</text>
-    <text x="22" y="175" text-anchor="start" font-size="18" fill="#183b45">驻留页框</text>
-    <rect x="137" y="152" width="26" height="31" rx="2" fill="#344f66" stroke="none"/>
-    <rect x="166" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
-    <rect x="195" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
-    <rect x="224" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
-    <rect x="253" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
-    <rect x="282" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
-    <rect x="311" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
-    <rect x="340" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
-    <rect x="369" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
-    <rect x="398" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
-    <rect x="427" y="152" width="26" height="31" rx="2" fill="#ffe4b7" stroke="#ac7429"/>
-    <rect x="456" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
-    <rect x="485" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
-    <rect x="514" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
-    <rect x="543" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
-    <rect x="572" y="152" width="26" height="31" rx="2" fill="#d2e8e2" stroke="none"/>
-    <path d="M150 187 V199 H175" fill="none" stroke="#526e77" stroke-width="1.7"/>
-    <text x="180" y="205" text-anchor="start" font-size="16" fill="#344f66">触发缺页，其余 15 页预读</text>
-
-    <text x="22" y="236" text-anchor="start" font-size="18" fill="#183b45">Clock 回收</text>
-    <path d="M440 186 V215" fill="none" stroke="#526e77" stroke-width="1.7" marker-end="url(#tip)"/>
-    <rect x="328" y="220" width="249" height="37" rx="4" fill="#fff0d6" stroke="none"/>
-    <text x="452" y="245" text-anchor="middle" font-size="17" fill="#76521c" font-weight="700">单独移出一个冷干净页</text>
-    <text x="22" y="282" text-anchor="start" font-size="18" fill="#344f66" font-weight="700">每格 4 KiB，各有一条页表项；其余页保持映射。</text>
-  </g>
+<svg id="east-mem" width="484.25311279296875" xmlns="http://www.w3.org/2000/svg" class="flowchart" height="955.148681640625" viewBox="4 3.9999923706054688 484.25311279296875 955.148681640625" role="graphics-document document" aria-roledescription="flowchart-v2"><title>成组换入与逐页回收</title>
+<rect x="4" y="3.9999923706054688" width="484.25311279296875" height="955.148681640625" fill="white"/>
+<style>#east-mem{font-family:Microsoft YaHei,sans-serif;font-size:16px;fill:#000000;}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#east-mem .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#east-mem .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#east-mem .error-icon{fill:#552222;}#east-mem .error-text{fill:#552222;stroke:#552222;}#east-mem .edge-thickness-normal{stroke-width:1px;}#east-mem .edge-thickness-thick{stroke-width:3.5px;}#east-mem .edge-pattern-solid{stroke-dasharray:0;}#east-mem .edge-thickness-invisible{stroke-width:0;fill:none;}#east-mem .edge-pattern-dashed{stroke-dasharray:3;}#east-mem .edge-pattern-dotted{stroke-dasharray:2;}#east-mem .marker{fill:#666;stroke:#666;}#east-mem .marker.cross{stroke:#666;}#east-mem svg{font-family:Microsoft YaHei,sans-serif;font-size:16px;}#east-mem p{margin:0;}#east-mem .label{font-family:Microsoft YaHei,sans-serif;color:#000000;}#east-mem .cluster-label text{fill:#333;}#east-mem .cluster-label span{color:#333;}#east-mem .cluster-label span p{background-color:transparent;}#east-mem .label text,#east-mem span{fill:#000000;color:#000000;}#east-mem .node rect,#east-mem .node circle,#east-mem .node ellipse,#east-mem .node polygon,#east-mem .node path{fill:#eee;stroke:#999;stroke-width:1px;}#east-mem .rough-node .label text,#east-mem .node .label text,#east-mem .image-shape .label,#east-mem .icon-shape .label{text-anchor:middle;}#east-mem .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#east-mem .rough-node .label,#east-mem .node .label,#east-mem .image-shape .label,#east-mem .icon-shape .label{text-align:center;}#east-mem .node.clickable{cursor:pointer;}#east-mem .root .anchor path{fill:#666!important;stroke-width:0;stroke:#666;}#east-mem .arrowheadPath{fill:#333333;}#east-mem .edgePaths .path{stroke:#666;stroke-width:1px;}#east-mem .flowchart-link{stroke:#666;fill:none;}#east-mem .edgeLabel{background-color:white;text-align:center;}#east-mem .edgeLabel p{background-color:white;}#east-mem .edgeLabel rect{opacity:0.5;background-color:white;fill:white;}#east-mem .labelBkg{background-color:rgba(255, 255, 255, 0.5);}#east-mem .cluster rect{fill:hsl(0, 0%, 98.9215686275%);stroke:#707070;stroke-width:1px;}#east-mem .cluster text{fill:#333;}#east-mem .cluster span{color:#333;}#east-mem .node .collapsed-indicator{fill:#707070;stroke:none;opacity:0.6;}#east-mem .node .collapsed-separator{stroke:#707070;stroke-width:0.75px;}#east-mem div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:Microsoft YaHei,sans-serif;font-size:12px;background:hsl(-160, 0%, 93.3333333333%);border:1px solid #707070;border-radius:2px;pointer-events:none;z-index:100;}#east-mem .flowchartTitleText{text-anchor:middle;font-size:18px;fill:#000000;}#east-mem rect.text{fill:none;stroke-width:0;}#east-mem .icon-shape,#east-mem .image-shape{background-color:white;text-align:center;}#east-mem .icon-shape p,#east-mem .image-shape p{background-color:white;padding:2px;}#east-mem .icon-shape .label rect,#east-mem .image-shape .label rect{opacity:0.5;background-color:white;fill:white;}#east-mem .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#east-mem .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#east-mem .node .neo-node{stroke:#999;}#east-mem [data-look="neo"].node rect,#east-mem [data-look="neo"].cluster rect,#east-mem [data-look="neo"].node polygon{stroke:url(#east-mem-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#east-mem [data-look="neo"].swimlane.cluster rect{filter:none;}#east-mem [data-look="neo"].node path{stroke:url(#east-mem-gradient);stroke-width:1px;}#east-mem [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#east-mem [data-look="neo"].node .neo-line path{stroke:#999;filter:none;}#east-mem [data-look="neo"].node circle{stroke:url(#east-mem-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#east-mem [data-look="neo"].node circle .state-start{fill:#000000;}#east-mem [data-look="neo"].icon-shape .icon{fill:url(#east-mem-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#east-mem [data-look="neo"].icon-shape .icon-neo path{stroke:url(#east-mem-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#east-mem :root{--mermaid-font-family:Microsoft YaHei,sans-serif;}</style>
+<g><marker id="east-mem_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto">
+<path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker><marker id="east-mem_flowchart-v2-pointStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="4.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto">
+<path d="M 0 5 L 10 10 L 10 0 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker><marker id="east-mem_flowchart-v2-pointEnd-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="11.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="10.5" markerHeight="14" orient="auto">
+<path d="M 0 0 L 11.5 7 L 0 14 z" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker><marker id="east-mem_flowchart-v2-pointStart-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="1" refY="7" markerUnits="userSpaceOnUse" markerWidth="11.5" markerHeight="14" orient="auto"><polygon points="0,7 11.5,14 11.5,0" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker><marker id="east-mem_flowchart-v2-circleEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="11" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker><marker id="east-mem_flowchart-v2-circleStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-1" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker><marker id="east-mem_flowchart-v2-circleEnd-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refY="5" refX="12.25" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker><marker id="east-mem_flowchart-v2-circleStart-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-2" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker><marker id="east-mem_flowchart-v2-crossEnd" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="12" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto">
+<path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"/></marker><marker id="east-mem_flowchart-v2-crossStart" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="-1" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto">
+<path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"/></marker><marker id="east-mem_flowchart-v2-crossEnd-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="17.7" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto">
+<path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5;"/></marker><marker id="east-mem_flowchart-v2-crossStart-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="-3.5" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto">
+<path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5; stroke-dasharray: 1, 0;"/></marker>
+<g class="root">
+<g class="clusters">
+<g class="cluster" id="east-mem-Kernel" data-look="neo">
+<rect style="" x="12" y="238.148681640625" width="468.253125" height="375"/>
+<g class="cluster-label" transform="translate(157.15, 238.148681640625)"><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="88.9765625" y="12">S-mode 换入路径 · vm.c</tspan></text>
+</g>
+</g>
+</g>
+<g class="edges edgePaths">
+<path d="M132,124.148681640625L132,228.148681640625L132,285.148681640625" id="east-mem-L_Fault_Decide_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 157 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_Fault_Decide_0" data-points="W3sieCI6MTMyLCJ5IjoxMjQuMTQ4NjgxNjQwNjI1fSx7IngiOjEzMiwieSI6MjI4LjE0ODY4MTY0MDYyNX0seyJ4IjoxMzIsInkiOjI4OS4xNDg2ODE2NDA2MjV9XQ==" data-look="neo" marker-end="url(#east-mem_flowchart-v2-pointEnd-margin)"/>
+<path d="M103.6,361.148681640625L103.6,384.0776138287595Q103.6,391.148681640625 96.52893218813452,391.148681640625L85.07106781186546,391.148681640625Q77.99999999999999,391.148681640625 77.99999999999999,398.2197494524905L77.99999999999999,468.0776138287595Q77.99999999999999,475.148681640625 85.07106781186546,475.148681640625L140.84455718813453,475.148681640625Q147.915625,475.148681640625 147.915625,482.2197494524905L147.915625,513.148681640625" id="east-mem-L_Decide_Group_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 232.85903930664062 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_Decide_Group_0" data-points="W3sieCI6MTAzLjYsInkiOjM2MS4xNDg2ODE2NDA2MjV9LHsieCI6MTAzLjYsInkiOjM5MS4xNDg2ODE2NDA2MjV9LHsieCI6NzcuOTk5OTk5OTk5OTk5OTksInkiOjM5MS4xNDg2ODE2NDA2MjV9LHsieCI6NzcuOTk5OTk5OTk5OTk5OTksInkiOjQ3NS4xNDg2ODE2NDA2MjV9LHsieCI6MTQ3LjkxNTYyNSwieSI6NDc1LjE0ODY4MTY0MDYyNX0seyJ4IjoxNDcuOTE1NjI1LCJ5Ijo1MTcuMTQ4NjgxNjQwNjI1fV0=" data-look="neo" marker-end="url(#east-mem_flowchart-v2-pointEnd-margin)"/>
+<path d="M160.39999999999998,361.148681640625L160.39999999999998,384.0776138287595Q160.39999999999998,391.148681640625 167.47106781186545,391.148681640625L230.23101552146784,391.148681640625Q237.30208333333331,391.148681640625 237.30208333333331,398.2197494524905L237.30208333333331,480.0776138287595Q237.30208333333331,487.148681640625 244.3731511451988,487.148681640625L351.4487238548012,487.148681640625Q358.51979166666666,487.148681640625 358.51979166666666,494.2197494524905L358.51979166666666,513.148681640625" id="east-mem-L_Decide_Single_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 335.4632873535156 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_Decide_Single_0" data-points="W3sieCI6MTYwLjM5OTk5OTk5OTk5OTk4LCJ5IjozNjEuMTQ4NjgxNjQwNjI1fSx7IngiOjE2MC4zOTk5OTk5OTk5OTk5OCwieSI6MzkxLjE0ODY4MTY0MDYyNX0seyJ4IjoyMzcuMzAyMDgzMzMzMzMzMzEsInkiOjM5MS4xNDg2ODE2NDA2MjV9LHsieCI6MjM3LjMwMjA4MzMzMzMzMzMxLCJ5Ijo0ODcuMTQ4NjgxNjQwNjI1fSx7IngiOjM1OC41MTk3OTE2NjY2NjY2NiwieSI6NDg3LjE0ODY4MTY0MDYyNX0seyJ4IjozNTguNTE5NzkxNjY2NjY2NjYsInkiOjUxNy4xNDg2ODE2NDA2MjV9XQ==" data-look="neo" marker-end="url(#east-mem_flowchart-v2-pointEnd-margin)"/>
+<path d="M347.261,123.645 L347.261,124.149 L347.261,137.078 Q347.261,144.149 340.19,144.149 L316.621,144.149 Q309.55,144.149 309.55,151.22 L309.55,207.373 Q309.55,208.149 310.326,208.149 L310.326,208.149 Q311.102,208.149 311.102,208.925 L311.102,228.149 L311.102,468.078 Q311.102,475.149 304.031,475.149 L243.302,475.149 A6,6 0 0 0 231.302,475.149 L202.755,475.149 Q195.684,475.149 195.684,482.22 L195.684,513.149" id="east-mem-L_Swap_Group_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 535.796142578125 4; stroke-dashoffset: 0;" data-edge="true" data-et="edge" data-id="L_Swap_Group_0" data-points="W3sieCI6MzQ3LjI2MDkzNzUsInkiOjEyMy42NDUwMzg0Njk0NjE3Mn0seyJ4IjozNDcuMjYwOTM3NSwieSI6MTI0LjE0ODY4MTY0MDYyNX0seyJ4IjozNDcuMjYwOTM3NSwieSI6MTQ0LjE0ODY4MTY0MDYyNX0seyJ4IjozMDkuNTQ5OTk5OTk5OTk5OTUsInkiOjE0NC4xNDg2ODE2NDA2MjV9LHsieCI6MzA5LjU0OTk5OTk5OTk5OTk1LCJ5IjoyMDguMTQ4NjgxNjQwNjI1fSx7IngiOjMxMS4xMDIwODMzMzMzMzMzLCJ5IjoyMDguMTQ4NjgxNjQwNjI1fSx7IngiOjMxMS4xMDIwODMzMzMzMzMzLCJ5IjoyMjguMTQ4NjgxNjQwNjI1fSx7IngiOjMxMS4xMDIwODMzMzMzMzMzLCJ5Ijo0NzUuMTQ4NjgxNjQwNjI1fSx7IngiOjE5NS42ODQzNzUsInkiOjQ3NS4xNDg2ODE2NDA2MjV9LHsieCI6MTk1LjY4NDM3NSwieSI6NTE3LjE0ODY4MTY0MDYyNX1d" data-look="neo" marker-end="url(#east-mem_flowchart-v2-pointEnd-margin)"/>
+<path d="M388.5942708333333,123.64503846946172L388.5942708333333,124.148681640625L388.5942708333333,137.07761382875952Q388.5942708333333,144.148681640625 395.6653386451988,144.148681640625L423.40080718813454,144.148681640625Q430.471875,144.148681640625 430.471875,151.21974945249048L430.471875,205.289306640625Q430.471875,208.148681640625 427.6125,208.148681640625L427.6125,208.148681640625Q424.753125,208.148681640625 424.753125,211.008056640625L424.753125,228.148681640625L424.753125,468.0776138287595Q424.753125,475.148681640625 417.68205718813454,475.148681640625L409.0575261451988,475.148681640625Q401.9864583333333,475.148681640625 401.9864583333333,482.2197494524905L401.9864583333333,513.148681640625" id="east-mem-L_Swap_Single_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 443.0554504394531 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_Swap_Single_0" data-points="W3sieCI6Mzg4LjU5NDI3MDgzMzMzMzMsInkiOjEyMy42NDUwMzg0Njk0NjE3Mn0seyJ4IjozODguNTk0MjcwODMzMzMzMywieSI6MTI0LjE0ODY4MTY0MDYyNX0seyJ4IjozODguNTk0MjcwODMzMzMzMywieSI6MTQ0LjE0ODY4MTY0MDYyNX0seyJ4Ijo0MzAuNDcxODc1LCJ5IjoxNDQuMTQ4NjgxNjQwNjI1fSx7IngiOjQzMC40NzE4NzUsInkiOjIwOC4xNDg2ODE2NDA2MjV9LHsieCI6NDI0Ljc1MzEyNSwieSI6MjA4LjE0ODY4MTY0MDYyNX0seyJ4Ijo0MjQuNzUzMTI1LCJ5IjoyMjguMTQ4NjgxNjQwNjI1fSx7IngiOjQyNC43NTMxMjUsInkiOjQ3NS4xNDg2ODE2NDA2MjV9LHsieCI6NDAxLjk4NjQ1ODMzMzMzMzMsInkiOjQ3NS4xNDg2ODE2NDA2MjV9LHsieCI6NDAxLjk4NjQ1ODMzMzMzMzMsInkiOjUxNy4xNDg2ODE2NDA2MjV9XQ==" data-look="neo" marker-end="url(#east-mem_flowchart-v2-pointEnd-margin)"/>
+<path d="M171.8,589.148681640625L171.8,623.148681640625L171.8,700.0776138287595Q171.8,707.148681640625 178.8710678118655,707.148681640625L245.4034113548012,707.148681640625Q252.47447916666667,707.148681640625 252.47447916666667,714.2197494524905L252.47447916666667,723.148681640625" id="east-mem-L_Group_PTE_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 205.34619140625 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_Group_PTE_0" data-points="W3sieCI6MTcxLjgsInkiOjU4OS4xNDg2ODE2NDA2MjV9LHsieCI6MTcxLjgsInkiOjYyMy4xNDg2ODE2NDA2MjV9LHsieCI6MTcxLjgsInkiOjcwNy4xNDg2ODE2NDA2MjV9LHsieCI6MjUyLjQ3NDQ3OTE2NjY2NjY3LCJ5Ijo3MDcuMTQ4NjgxNjQwNjI1fSx7IngiOjI1Mi40NzQ0NzkxNjY2NjY2NywieSI6NzI3LjE0ODY4MTY0MDYyNX1d" data-look="neo" marker-end="url(#east-mem_flowchart-v2-pointEnd-margin)"/>
+<path d="M380.253125,589.148681640625L380.253125,623.148681640625L380.253125,642.3726399739583Q380.253125,643.148681640625 379.4770833333333,643.148681640625L379.4770833333333,643.148681640625Q378.70104166666664,643.148681640625 378.70104166666664,643.9247233072917L378.70104166666664,700.0776138287595Q378.70104166666664,707.148681640625 371.62997385480116,707.148681640625L303.5455469785322,707.148681640625Q296.4744791666667,707.148681640625 296.4744791666667,714.2197494524905L296.4744791666667,723.148681640625" id="east-mem-L_Single_PTE_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 207.86563110351562 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_Single_PTE_0" data-points="W3sieCI6MzgwLjI1MzEyNSwieSI6NTg5LjE0ODY4MTY0MDYyNX0seyJ4IjozODAuMjUzMTI1LCJ5Ijo2MjMuMTQ4NjgxNjQwNjI1fSx7IngiOjM4MC4yNTMxMjUsInkiOjY0My4xNDg2ODE2NDA2MjV9LHsieCI6Mzc4LjcwMTA0MTY2NjY2NjY0LCJ5Ijo2NDMuMTQ4NjgxNjQwNjI1fSx7IngiOjM3OC43MDEwNDE2NjY2NjY2NCwieSI6NzA3LjE0ODY4MTY0MDYyNX0seyJ4IjoyOTYuNDc0NDc5MTY2NjY2NywieSI6NzA3LjE0ODY4MTY0MDYyNX0seyJ4IjoyOTYuNDc0NDc5MTY2NjY2NywieSI6NzI3LjE0ODY4MTY0MDYyNX1d" data-look="neo" marker-end="url(#east-mem_flowchart-v2-pointEnd-margin)"/>
+<path d="M274.4744791666667,799.148681640625L274.4744791666667,899.148681640625" id="east-mem-L_PTE_Clock_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 96 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_PTE_Clock_0" data-points="W3sieCI6Mjc0LjQ3NDQ3OTE2NjY2NjcsInkiOjc5OS4xNDg2ODE2NDA2MjV9LHsieCI6Mjc0LjQ3NDQ3OTE2NjY2NjcsInkiOjkwMy4xNDg2ODE2NDA2MjV9XQ==" data-look="neo" marker-end="url(#east-mem_flowchart-v2-pointEnd-margin)"/>
+</g>
+<g class="edgeLabels">
+<g class="edgeLabel" transform="translate(132, 176.148681640625)">
+<g class="label" data-id="L_Fault_Decide_0" transform="translate(-48, -12)"><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="48" y="12">异常进入内核</tspan></text>
+</g>
+</g>
+<g class="edgeLabel" transform="translate(77.99999999999999, 433.148681640625)">
+<g class="label" data-id="L_Decide_Group_0" transform="translate(-32, -12)"><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="32" y="12">成组候选</tspan></text>
+</g>
+</g>
+<g class="edgeLabel" transform="translate(237.30208333333331, 433.148681640625)">
+<g class="label" data-id="L_Decide_Single_0" transform="translate(-56, -12)"><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="56" y="12">单页或成组回退</tspan></text>
+</g>
+</g>
+<g class="edgeLabel" transform="translate(309.26093749999995, 176.148681640625)">
+<g class="label" data-id="L_Swap_Group_0" transform="translate(-52.7109375, -12)"><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="52.7109375" y="12">一次 64 KiB 读</tspan></text>
+</g>
+</g>
+<g class="edgeLabel" transform="translate(429.9953125, 176.148681640625)">
+<g class="label" data-id="L_Swap_Single_0" transform="translate(-48.0234375, -12)"><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="48.0234375" y="12">一次 4 KiB 读</tspan></text>
+</g>
+</g>
+<g class="edgeLabel" transform="translate(171.4171875, 675.148681640625)">
+<g class="label" data-id="L_Group_PTE_0" transform="translate(-78.1171875, -12)"><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="78.1171875" y="12">连续块拆为 16 个页框</tspan></text>
+</g>
+</g>
+<g class="edgeLabel" transform="translate(378.26354166666664, 675.148681640625)">
+<g class="label" data-id="L_Single_PTE_0" transform="translate(-31.0625, -12)"><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="31.0625" y="12">1 个页框</tspan></text>
+</g>
+</g>
+<g class="edgeLabel" transform="translate(274.4744791666667, 851.148681640625)">
+<g class="label" data-id="L_PTE_Clock_0" transform="translate(-80, -12)"><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="80" y="12">按页检查访问位、脏位</tspan></text>
+</g>
+</g>
+</g>
+<g class="nodes">
+<g class="node default" id="east-mem-flowchart-Fault-0" data-look="neo" transform="translate(132, 100.148681640625)">
+<rect class="basic label-container" style="" x="-76" y="-24" width="152" height="48"/>
+<g class="label" style="" transform="translate(-60, -12)"><rect/><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="60" y="12">用户数据缺页</tspan></text>
+</g>
+</g>
+<g class="node default" id="east-mem-flowchart-Decide-1" data-look="neo" transform="translate(132, 325.148681640625)">
+<rect class="basic label-container" style="" x="-96" y="-36" width="192" height="72"/>
+<g class="label" style="" transform="translate(-80, -24)"><rect/><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="80" y="13.2">resolve_data_fault</tspan><tspan x="80" y="34.8">检查顺序访问与组边界</tspan></text>
+</g>
+</g>
+<g class="node default" id="east-mem-flowchart-Swap-2" data-look="neo" transform="translate(367.9276041666667, 68.0743408203125)">
+<path d="M0,13.382899628252789 a72,13.382899628252789 0,0,0 144,0 a72,13.382899628252789 0,0,0 -144,0 l0,85.38289962825279 a72,13.382899628252789 0,0,0 144,0 l0,-85.38289962825279" class="basic label-container outer-path" style="" transform="translate(-72, -56.07434944237918)"/>
+<g class="label" style="" transform="translate(-60, -17.333333333333332)"><rect/><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="60" y="13.2">进程交换区</tspan><tspan x="60" y="34.8">VirtIO 数据盘</tspan></text>
+</g>
+</g>
+<g class="node default" id="east-mem-flowchart-Group-4" data-look="neo" transform="translate(171.8, 553.148681640625)">
+<rect class="basic label-container" style="" x="-82.453125" y="-36" width="164.90625" height="72"/>
+<g class="label" style="" transform="translate(-66.453125, -24)"><rect/><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="66.453125" y="13.2">read_page_group</tspan><tspan x="66.453125" y="34.8">准备 16 个驻留槽</tspan></text>
+</g>
+</g>
+<g class="node default" id="east-mem-flowchart-Single-5" data-look="neo" transform="translate(380.253125, 553.148681640625)">
+<rect class="basic label-container" style="" x="-76" y="-36" width="152" height="72"/>
+<g class="label" style="" transform="translate(-60, -24)"><rect/><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="60" y="13.2">data_page</tspan><tspan x="60" y="34.8">只恢复缺页</tspan></text>
+</g>
+</g>
+<g class="node default" id="east-mem-flowchart-PTE-15" data-look="neo" transform="translate(274.4744791666667, 763.148681640625)">
+<rect class="basic label-container" style="" x="-76" y="-36" width="152" height="72"/>
+<g class="label" style="" transform="translate(-60, -24)"><rect/><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="60" y="13.2">Sv39 叶子页表</tspan><tspan x="60" y="34.8">每条映射 4 KiB</tspan></text>
+</g>
+</g>
+<g class="node default" id="east-mem-flowchart-Clock-19" data-look="neo" transform="translate(274.4744791666667, 927.148681640625)">
+<rect class="basic label-container" style="" x="-76" y="-24" width="152" height="48"/>
+<g class="label" style="" transform="translate(-60, -12)"><rect/><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="60" y="12">Clock 逐页回收</tspan></text>
+</g>
+</g>
+</g>
+</g>
+</g>
+<defs><filter id="east-mem-drop-shadow" height="130%" width="130%"><feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"/></filter>
+</defs>
+<defs><filter id="east-mem-drop-shadow-small" height="150%" width="150%"><feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"/></filter>
+</defs><linearGradient id="east-mem-gradient" gradientUnits="objectBoundingBox" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="hsl(0, 0%, 83.3333333333%)" stop-opacity="1"/><stop offset="100%" stop-color="hsl(0, 0%, 88.9215686275%)" stop-opacity="1"/></linearGradient>
 </svg>

@@ -1,41 +1,97 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="620" height="335" viewBox="0 0 620 335" role="img" aria-labelledby="title desc">
-  <title id="title">3 GiB 数据盘：哪些扇区能组成文件块？</title>
-  <desc id="desc">上层是整盘地址带，下层放大盘头四部分。数据从扇区 20610 开始，每八扇区为一块，盘尾剩六扇区。</desc>
-  <defs>
-    <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0 0 8 4 0 8Z" fill="#526e77"/>
-    </marker>
-  </defs>
-  <rect width="620" height="335" rx="12" fill="#f7f9f8"/>
-  <g font-family="system-ui, sans-serif">
-    <text x="22" y="37" text-anchor="start" font-size="24" fill="#344f66" font-weight="700">3 GiB 数据盘</text>
-    <text x="598" y="35" text-anchor="end" font-size="16" fill="#526e77">地址从左向右 · 分区不按比例</text>
-    <text x="22" y="77" text-anchor="start" font-size="18" fill="#183b45">扇区 0</text>
-    <text x="128" y="77" text-anchor="start" font-size="18" fill="#183b45">20,610</text>
-    <text x="598" y="77" text-anchor="end" font-size="18" fill="#183b45">6,291,455</text>
-    <rect x="22" y="88" width="102" height="49" rx="4" fill="#ffe4b7" stroke="none"/>
-    <rect x="127" y="88" width="443" height="49" rx="4" fill="#16685f" stroke="none"/>
-    <rect x="573" y="88" width="25" height="49" rx="4" fill="#b4c2c7" stroke="none"/>
-    <text x="73" y="119" text-anchor="middle" font-size="19" fill="#183b45">盘头</text>
-    <text x="349" y="119" text-anchor="middle" font-size="20" fill="white" font-weight="700">783,855 个文件数据块</text>
-    <path d="M22 142 V172 M124 142 L598 178" fill="none" stroke="#af9975" stroke-width="1.7" stroke-dasharray="4 4"/>
-    <path d="M585 140 V153 H505" fill="none" stroke="#526e77" stroke-width="1.7" marker-end="url(#tip)"/>
-    <text x="499" y="159" text-anchor="end" font-size="16" fill="#183b45">余 6 扇区</text>
-    <rect x="22" y="181" width="103" height="63" rx="4" fill="#f7edd7" stroke="none"/>
-    <text x="73.5" y="207" text-anchor="middle" font-size="17" fill="#183b45">保留 / 恢复</text>
-    <text x="73.5" y="231" text-anchor="middle" font-size="17" fill="#344f66" font-weight="700">64 KiB</text>
-    <rect x="129" y="181" width="137" height="63" rx="4" fill="#ffdf9e" stroke="none"/>
-    <text x="197.5" y="207" text-anchor="middle" font-size="17" fill="#183b45">交换区</text>
-    <text x="197.5" y="231" text-anchor="middle" font-size="17" fill="#344f66" font-weight="700">8 MiB</text>
-    <rect x="270" y="181" width="117" height="63" rx="4" fill="#e2e7ec" stroke="none"/>
-    <text x="328.5" y="207" text-anchor="middle" font-size="17" fill="#183b45">双超级块</text>
-    <text x="328.5" y="231" text-anchor="middle" font-size="17" fill="#344f66" font-weight="700">1 KiB</text>
-    <rect x="391" y="181" width="207" height="63" rx="4" fill="#dce8ef" stroke="none"/>
-    <text x="494.5" y="207" text-anchor="middle" font-size="17" fill="#183b45">inode 双 Bank</text>
-    <text x="494.5" y="231" text-anchor="middle" font-size="17" fill="#344f66" font-weight="700">2 MiB</text>
-    <text x="22" y="270" text-anchor="start" font-size="16" fill="#526e77">盘头放大</text>
-    <text x="598" y="270" text-anchor="end" font-size="16" fill="#526e77">2,048 项 × 2 份 × 512 B</text>
-    <path d="M22 284 H598" fill="none" stroke="#cfdbdc" stroke-width="1.7"/>
-    <text x="310" y="316" text-anchor="middle" font-size="18" fill="#16685f" font-weight="700">783,855 × 4 KiB  ≈  3061.93 MiB  →  日志显示 3061 MiB</text>
-  </g>
+<svg id="east-disk" width="676" xmlns="http://www.w3.org/2000/svg" class="flowchart" height="806.0903930664062" viewBox="4 4 676 806.0903930664062" role="graphics-document document" aria-roledescription="flowchart-v2"><title>3 GiB 数据盘的可分配容量</title>
+<rect x="4" y="4" width="676" height="806.0903930664062" fill="white"/>
+<style>#east-disk{font-family:Microsoft YaHei,sans-serif;font-size:16px;fill:#000000;}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#east-disk .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#east-disk .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#east-disk .error-icon{fill:#552222;}#east-disk .error-text{fill:#552222;stroke:#552222;}#east-disk .edge-thickness-normal{stroke-width:1px;}#east-disk .edge-thickness-thick{stroke-width:3.5px;}#east-disk .edge-pattern-solid{stroke-dasharray:0;}#east-disk .edge-thickness-invisible{stroke-width:0;fill:none;}#east-disk .edge-pattern-dashed{stroke-dasharray:3;}#east-disk .edge-pattern-dotted{stroke-dasharray:2;}#east-disk .marker{fill:#666;stroke:#666;}#east-disk .marker.cross{stroke:#666;}#east-disk svg{font-family:Microsoft YaHei,sans-serif;font-size:16px;}#east-disk p{margin:0;}#east-disk .label{font-family:Microsoft YaHei,sans-serif;color:#000000;}#east-disk .cluster-label text{fill:#333;}#east-disk .cluster-label span{color:#333;}#east-disk .cluster-label span p{background-color:transparent;}#east-disk .label text,#east-disk span{fill:#000000;color:#000000;}#east-disk .node rect,#east-disk .node circle,#east-disk .node ellipse,#east-disk .node polygon,#east-disk .node path{fill:#eee;stroke:#999;stroke-width:1px;}#east-disk .rough-node .label text,#east-disk .node .label text,#east-disk .image-shape .label,#east-disk .icon-shape .label{text-anchor:middle;}#east-disk .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#east-disk .rough-node .label,#east-disk .node .label,#east-disk .image-shape .label,#east-disk .icon-shape .label{text-align:center;}#east-disk .node.clickable{cursor:pointer;}#east-disk .root .anchor path{fill:#666!important;stroke-width:0;stroke:#666;}#east-disk .arrowheadPath{fill:#333333;}#east-disk .edgePaths .path{stroke:#666;stroke-width:1px;}#east-disk .flowchart-link{stroke:#666;fill:none;}#east-disk .edgeLabel{background-color:white;text-align:center;}#east-disk .edgeLabel p{background-color:white;}#east-disk .edgeLabel rect{opacity:0.5;background-color:white;fill:white;}#east-disk .labelBkg{background-color:rgba(255, 255, 255, 0.5);}#east-disk .cluster rect{fill:hsl(0, 0%, 98.9215686275%);stroke:#707070;stroke-width:1px;}#east-disk .cluster text{fill:#333;}#east-disk .cluster span{color:#333;}#east-disk .node .collapsed-indicator{fill:#707070;stroke:none;opacity:0.6;}#east-disk .node .collapsed-separator{stroke:#707070;stroke-width:0.75px;}#east-disk div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:Microsoft YaHei,sans-serif;font-size:12px;background:hsl(-160, 0%, 93.3333333333%);border:1px solid #707070;border-radius:2px;pointer-events:none;z-index:100;}#east-disk .flowchartTitleText{text-anchor:middle;font-size:18px;fill:#000000;}#east-disk rect.text{fill:none;stroke-width:0;}#east-disk .icon-shape,#east-disk .image-shape{background-color:white;text-align:center;}#east-disk .icon-shape p,#east-disk .image-shape p{background-color:white;padding:2px;}#east-disk .icon-shape .label rect,#east-disk .image-shape .label rect{opacity:0.5;background-color:white;fill:white;}#east-disk .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#east-disk .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#east-disk .node .neo-node{stroke:#999;}#east-disk [data-look="neo"].node rect,#east-disk [data-look="neo"].cluster rect,#east-disk [data-look="neo"].node polygon{stroke:url(#east-disk-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#east-disk [data-look="neo"].swimlane.cluster rect{filter:none;}#east-disk [data-look="neo"].node path{stroke:url(#east-disk-gradient);stroke-width:1px;}#east-disk [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#east-disk [data-look="neo"].node .neo-line path{stroke:#999;filter:none;}#east-disk [data-look="neo"].node circle{stroke:url(#east-disk-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#east-disk [data-look="neo"].node circle .state-start{fill:#000000;}#east-disk [data-look="neo"].icon-shape .icon{fill:url(#east-disk-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#east-disk [data-look="neo"].icon-shape .icon-neo path{stroke:url(#east-disk-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#east-disk :root{--mermaid-font-family:Microsoft YaHei,sans-serif;}</style>
+<g><marker id="east-disk_flowchart-v2-pointEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto">
+<path d="M 0 0 L 10 5 L 0 10 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker><marker id="east-disk_flowchart-v2-pointStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="4.5" refY="5" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8" orient="auto">
+<path d="M 0 5 L 10 10 L 10 0 z" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker><marker id="east-disk_flowchart-v2-pointEnd-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="11.5" refY="7" markerUnits="userSpaceOnUse" markerWidth="10.5" markerHeight="14" orient="auto">
+<path d="M 0 0 L 11.5 7 L 0 14 z" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker><marker id="east-disk_flowchart-v2-pointStart-margin" class="marker flowchart-v2" viewBox="0 0 11.5 14" refX="1" refY="7" markerUnits="userSpaceOnUse" markerWidth="11.5" markerHeight="14" orient="auto"><polygon points="0,7 11.5,14 11.5,0" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker><marker id="east-disk_flowchart-v2-circleEnd" class="marker flowchart-v2" viewBox="0 0 10 10" refX="11" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker><marker id="east-disk_flowchart-v2-circleStart" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-1" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 1; stroke-dasharray: 1, 0;"/></marker><marker id="east-disk_flowchart-v2-circleEnd-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refY="5" refX="12.25" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker><marker id="east-disk_flowchart-v2-circleStart-margin" class="marker flowchart-v2" viewBox="0 0 10 10" refX="-2" refY="5" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" orient="auto"><circle cx="5" cy="5" r="5" class="arrowMarkerPath" style="stroke-width: 0; stroke-dasharray: 1, 0;"/></marker><marker id="east-disk_flowchart-v2-crossEnd" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="12" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto">
+<path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"/></marker><marker id="east-disk_flowchart-v2-crossStart" class="marker cross flowchart-v2" viewBox="0 0 11 11" refX="-1" refY="5.2" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto">
+<path d="M 1,1 l 9,9 M 10,1 l -9,9" class="arrowMarkerPath" style="stroke-width: 2; stroke-dasharray: 1, 0;"/></marker><marker id="east-disk_flowchart-v2-crossEnd-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="17.7" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto">
+<path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5;"/></marker><marker id="east-disk_flowchart-v2-crossStart-margin" class="marker cross flowchart-v2" viewBox="0 0 15 15" refX="-3.5" refY="7.5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto">
+<path d="M 1,1 L 14,14 M 1,14 L 14,1" class="arrowMarkerPath" style="stroke-width: 2.5; stroke-dasharray: 1, 0;"/></marker>
+<g class="root">
+<g class="clusters">
+<g class="cluster" id="east-disk-Device" data-look="neo">
+<rect style="" x="12" y="12" width="660" height="187.148681640625"/>
+<g class="cluster-label" transform="translate(220.578125, 12)"><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="121.421875" y="12">可写数据盘 east-data.img · 3 GiB</tspan></text>
+</g>
+</g>
+</g>
+<g class="edges edgePaths">
+<path d="M108,175.148681640625L108,274.84375L108,287.7726821881345Q108,294.84375 115.07106781186548,294.84375L145.85080718813452,294.84375Q152.921875,294.84375 152.921875,301.9148178118655L152.921875,351.7726821881345Q152.921875,358.84375 159.99294281186548,358.84375L265.3586196881345,358.84375Q272.4296875,358.84375 272.4296875,365.9148178118655L272.4296875,374.84375" id="east-disk-L_Disk_Geo_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 349.4681396484375 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_Disk_Geo_0" data-points="W3sieCI6MTA4LCJ5IjoxNzUuMTQ4NjgxNjQwNjI1fSx7IngiOjEwOCwieSI6Mjc0Ljg0Mzc1fSx7IngiOjEwOCwieSI6Mjk0Ljg0Mzc1fSx7IngiOjE1Mi45MjE4NzUsInkiOjI5NC44NDM3NX0seyJ4IjoxNTIuOTIxODc1LCJ5IjozNTguODQzNzV9LHsieCI6MjcyLjQyOTY4NzUsInkiOjM1OC44NDM3NX0seyJ4IjoyNzIuNDI5Njg3NSwieSI6Mzc4Ljg0Mzc1fV0=" data-look="neo" marker-end="url(#east-disk_flowchart-v2-pointEnd-margin)"/>
+<path d="M320.34375,175.148681640625L320.34375,274.84375L320.34375,374.84375" id="east-disk-L_Prefix_Geo_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 195.695068359375 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_Prefix_Geo_0" data-points="W3sieCI6MzIwLjM0Mzc1LCJ5IjoxNzUuMTQ4NjgxNjQwNjI1fSx7IngiOjMyMC4zNDM3NSwieSI6Mjc0Ljg0Mzc1fSx7IngiOjMyMC4zNDM3NSwieSI6Mzc4Ljg0Mzc1fV0=" data-look="neo" marker-end="url(#east-disk_flowchart-v2-pointEnd-margin)"/>
+<path d="M554.34375,175.148681640625L554.34375,274.84375L554.34375,287.7726821881345Q554.34375,294.84375 547.2726821881345,294.84375L514.0320053118655,294.84375Q506.9609375,294.84375 506.9609375,301.9148178118655L506.9609375,351.7726821881345Q506.9609375,358.84375 499.8898696881345,358.84375L375.3288803118655,358.84375Q368.2578125,358.84375 368.2578125,365.9148178118655L368.2578125,374.84375" id="east-disk-L_Meta_Geo_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 371.12445068359375 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_Meta_Geo_0" data-points="W3sieCI6NTU0LjM0Mzc1LCJ5IjoxNzUuMTQ4NjgxNjQwNjI1fSx7IngiOjU1NC4zNDM3NSwieSI6Mjc0Ljg0Mzc1fSx7IngiOjU1NC4zNDM3NSwieSI6Mjk0Ljg0Mzc1fSx7IngiOjUwNi45NjA5Mzc1LCJ5IjoyOTQuODQzNzV9LHsieCI6NTA2Ljk2MDkzNzUsInkiOjM1OC44NDM3NX0seyJ4IjozNjguMjU3ODEyNSwieSI6MzU4Ljg0Mzc1fSx7IngiOjM2OC4yNTc4MTI1LCJ5IjozNzguODQzNzV9XQ==" data-look="neo" marker-end="url(#east-disk_flowchart-v2-pointEnd-margin)"/>
+<path d="M288.40104166666663,450.84375L288.40104166666663,463.7726821881345Q288.40104166666663,470.84375 281.32997385480115,470.84375L224.58278656186548,470.84375Q217.51171875,470.84375 217.51171875,477.9148178118655L217.51171875,550.84375" id="east-disk-L_Geo_Blocks_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 161.56105041503906 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_Geo_Blocks_0" data-points="W3sieCI6Mjg4LjQwMTA0MTY2NjY2NjYzLCJ5Ijo0NTAuODQzNzV9LHsieCI6Mjg4LjQwMTA0MTY2NjY2NjYzLCJ5Ijo0NzAuODQzNzV9LHsieCI6MjE3LjUxMTcxODc1LCJ5Ijo0NzAuODQzNzV9LHsieCI6MjE3LjUxMTcxODc1LCJ5Ijo1NTQuODQzNzV9XQ==" data-look="neo" marker-end="url(#east-disk_flowchart-v2-pointEnd-margin)"/>
+<path d="M352.2864583333333,450.84375L352.2864583333333,463.7726821881345Q352.2864583333333,470.84375 359.3575261451988,470.84375L432.8390884381345,470.84375Q439.91015625,470.84375 439.91015625,477.9148178118655L439.91015625,550.84375" id="east-disk-L_Geo_Tail_0" class="edge-thickness-normal edge-pattern-dotted edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_Geo_Tail_0" data-points="W3sieCI6MzUyLjI4NjQ1ODMzMzMzMzMsInkiOjQ1MC44NDM3NX0seyJ4IjozNTIuMjg2NDU4MzMzMzMzMywieSI6NDcwLjg0Mzc1fSx7IngiOjQzOS45MTAxNTYyNSwieSI6NDcwLjg0Mzc1fSx7IngiOjQzOS45MTAxNTYyNSwieSI6NTU0Ljg0Mzc1fV0=" data-look="neo" marker-end="url(#east-disk_flowchart-v2-pointEnd-margin)"/>
+<path d="M217.51171875,650.0903778076172L217.51171875,750.0903778076172" id="east-disk-L_Blocks_Log_0" class="edge-thickness-normal edge-pattern-solid edge-thickness-normal edge-pattern-solid flowchart-link" style="stroke-dasharray: 0 0 96 4; stroke-dashoffset: 0;;" data-edge="true" data-et="edge" data-id="L_Blocks_Log_0" data-points="W3sieCI6MjE3LjUxMTcxODc1LCJ5Ijo2NTAuMDkwMzc3ODA3NjE3Mn0seyJ4IjoyMTcuNTExNzE4NzUsInkiOjc1NC4wOTAzNzc4MDc2MTcyfV0=" data-look="neo" marker-end="url(#east-disk_flowchart-v2-pointEnd-margin)"/>
+</g>
+<g class="edgeLabels">
+<g class="edgeLabel" transform="translate(152.921875, 326.84375)">
+<g class="label" data-id="L_Disk_Geo_0" transform="translate(-40, -12)"><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="40" y="12">读设备容量</tspan></text>
+</g>
+</g>
+<g class="edgeLabel" transform="translate(319.9609375, 326.84375)">
+<g class="label" data-id="L_Prefix_Geo_0" transform="translate(-62.1171875, -12)"><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="62.1171875" y="12">扣除 16,512 扇区</tspan></text>
+</g>
+</g>
+<g class="edgeLabel" transform="translate(506.890625, 326.84375)">
+<g class="label" data-id="L_Meta_Geo_0" transform="translate(-57.4296875, -12)"><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="57.4296875" y="12">扣除 4,098 扇区</tspan></text>
+</g>
+</g>
+<g class="edgeLabel" transform="translate(217.44140625, 502.84375)">
+<g class="label" data-id="L_Geo_Blocks_0" transform="translate(-49.4296875, -12)"><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="49.4296875" y="12">每 8 扇区一块</tspan></text>
+</g>
+</g>
+<g class="edgeLabel" transform="translate(439.91015625, 502.84375)">
+<g class="label" data-id="L_Geo_Tail_0" transform="translate(-32, -12)"><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="32" y="12">未满一块</tspan></text>
+</g>
+</g>
+<g class="edgeLabel" transform="translate(217.28515625, 702.0903778076172)">
+<g class="label" data-id="L_Blocks_Log_0" transform="translate(-81.7734375, -12)"><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="81.7734375" y="12">3061.93 MiB 向下取整</tspan></text>
+</g>
+</g>
+</g>
+<g class="nodes">
+<g class="node default" id="east-disk-flowchart-Disk-0" data-look="neo" transform="translate(108, 119.0743408203125)">
+<path d="M0,13.382899628252789 a72,13.382899628252789 0,0,0 144,0 a72,13.382899628252789 0,0,0 -144,0 l0,85.38289962825279 a72,13.382899628252789 0,0,0 144,0 l0,-85.38289962825279" class="basic label-container outer-path" style="" transform="translate(-72, -56.07434944237918)"/>
+<g class="label" style="" transform="translate(-60, -17.333333333333332)"><rect/><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="60" y="13.2">整盘容量</tspan><tspan x="60" y="34.8">6,291,456 扇区</tspan></text>
+</g>
+</g>
+<g class="node default" id="east-disk-flowchart-Prefix-1" data-look="neo" transform="translate(320.34375, 139.148681640625)">
+<rect class="basic label-container" style="" x="-90.34375" y="-36" width="180.6875" height="72"/>
+<g class="label" style="" transform="translate(-74.34375, -24)"><rect/><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="74.34375" y="13.2">保留与恢复点 64 KiB</tspan><tspan x="74.34375" y="34.8">进程交换区 8 MiB</tspan></text>
+</g>
+</g>
+<g class="node default" id="east-disk-flowchart-Meta-2" data-look="neo" transform="translate(554.34375, 139.148681640625)">
+<rect class="basic label-container" style="" x="-93.65625" y="-36" width="187.3125" height="72"/>
+<g class="label" style="" transform="translate(-77.65625, -24)"><rect/><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="77.65625" y="13.2">双超级块 1 KiB</tspan><tspan x="77.65625" y="34.8">inode 双 Bank 2 MiB</tspan></text>
+</g>
+</g>
+<g class="node default" id="east-disk-flowchart-Geo-4" data-look="neo" transform="translate(320.34375, 414.84375)">
+<rect class="basic label-container" style="" x="-105.828125" y="-36" width="211.65625" height="72"/>
+<g class="label" style="" transform="translate(-89.828125, -24)"><rect/><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="89.828125" y="13.2">ramfs.c · geometry</tspan><tspan x="89.828125" y="34.8">数据区起点：扇区 20610</tspan></text>
+</g>
+</g>
+<g class="node default" id="east-disk-flowchart-Blocks-10" data-look="neo" transform="translate(217.51171875, 602.4670639038086)">
+<path d="M0,15.748878301494056 a106.3984375,15.748878301494056 0,0,0 212.796875,0 a106.3984375,15.748878301494056 0,0,0 -212.796875,0 l0,63.74887830149406 a106.3984375,15.748878301494056 0,0,0 212.796875,0 l0,-63.74887830149406" class="basic label-container outer-path" style="" transform="translate(-106.3984375, -47.62331745224108)"/>
+<g class="label" style="" transform="translate(-94.3984375, -5.333333333333333)"><rect/><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="94.3984375" y="12">783,855 个数据块 × 4 KiB</tspan></text>
+</g>
+</g>
+<g class="node default" id="east-disk-flowchart-Tail-12" data-look="neo" transform="translate(439.91015625, 578.84375)">
+<rect class="basic label-container" style="" x="-76" y="-24" width="152" height="48"/>
+<g class="label" style="" transform="translate(-60, -12)"><rect/><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="60" y="12">盘尾 6 扇区</tspan></text>
+</g>
+</g>
+<g class="node default" id="east-disk-flowchart-Log-14" data-look="neo" transform="translate(217.51171875, 778.0903778076172)">
+<rect class="basic label-container" style="" x="-100.1015625" y="-24" width="200.203125" height="48"/>
+<g class="label" style="" transform="translate(-84.1015625, -12)"><rect/><text text-anchor="middle" dominant-baseline="central" style="fill:#202525;font-family:Microsoft YaHei,sans-serif;font-size:16px"><tspan x="84.1015625" y="12">格式化日志：3061 MiB</tspan></text>
+</g>
+</g>
+</g>
+</g>
+</g>
+<defs><filter id="east-disk-drop-shadow" height="130%" width="130%"><feDropShadow dx="4" dy="4" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"/></filter>
+</defs>
+<defs><filter id="east-disk-drop-shadow-small" height="150%" width="150%"><feDropShadow dx="2" dy="2" stdDeviation="0" flood-opacity="0.06" flood-color="#000000"/></filter>
+</defs><linearGradient id="east-disk-gradient" gradientUnits="objectBoundingBox" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="hsl(0, 0%, 83.3333333333%)" stop-opacity="1"/><stop offset="100%" stop-color="hsl(0, 0%, 88.9215686275%)" stop-opacity="1"/></linearGradient>
 </svg>
