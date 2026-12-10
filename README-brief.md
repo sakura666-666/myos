@@ -25,6 +25,10 @@ EastOS 从零构建在 QEMU `virt`（单核 RV64GC、128 MiB RAM、10 MHz 时基
   - **64 KiB 装载期 BSS 批量清零（`diskelf.c`）**：装载前按 64 KiB 整块清零交换后备区（`swap_zero_range`，请求 **1,536 → 12 次**，`memseq.elf` 端到端 **443.65 → 85.87 ms，−80.6%**），配合 EOF 空读零调页（消除 160 次无谓换页）。
 - **收益与代价**：稳态满槽 96 页顺扫交换读请求 **96 → 51 次（−46.9%）**；相邻 32 页提速 **−33.8%**；若预读后立刻跳读，多读的 44–60 KiB 及未用淘汰页数由 `memobserve` / `memobserve-single` 如实记账。
 
+![成组交换读与逐页回收示意，以及满槽顺扫 96 页的交换读请求数对照](docs/images/swap-in-steady.svg)
+
+在 `memsteady.elf` 的 `steady_scan` 阶段，3 次成组读覆盖了随后访问的 45 个邻页，交换读从 96 次减至 51 次，回收粒度仍为 4 KiB。[换入实现](kernel/mm/vm.c) · [稳态对照测试](tests/host/mem_strategies.py) · [完整报告（见 §4.1 实测收益）](README.md)
+
 ### 2. 进程调度（[`kernel/proc/`](kernel/proc/)）
 - **进程模型**：支持最多 8 个并发进程槽、`spawn`/`wait`/`exit`/`yield`/`sleep`/`getpid`，退出时由 `release_task` 严格回收物理页、交换槽与未关闭的文件句柄。
 - **到期优先轮转 + 动态 `mtimecmp` 提前唤醒**：轮转派发前优先借位运行已到期的睡眠任务，同时**保留被借位普通任务的游标位置**并通过 `allow_early_wake` 禁止连续插队防饿死；S-mode 直接编程 CLINT `mtimecmp` 将下一次硬件中断精确设为 `min(10 ms 时间片终点, 最早睡眠到期时刻)`。
