@@ -461,6 +461,30 @@ static int format(void) {
 }
 
 /* 挂载：读 inode 表，按 extent 重建空闲块位图。 */
+/* 挂载时重建两代的块所有权。相同逻辑位置的共享块只计一次；
+ * 仅旧代持有的块在覆盖旧 Bank 后才可复用。 */
+static int reserve_blocks(u32 index, const struct vnode *node, bool fallback) {
+    u32 logical = 0;
+    for (u32 e = 0; e < node->extents; ++e) {
+        struct extent ext = node->ext[e];
+        if (ext.start) {
+            for (u32 n = 0; n < ext.count; ++n) {
+                u32 block = ext.start + n;
+                if (fallback && map_block(&nodes[index], logical + n) == block) continue;
+                /* 旧盘若已有跨文件重叠，无法推断原内容，拒绝挂载。 */
+                if (bit_test(block_map, block)) return -K_EINVAL;
+                bit_set(block_map, block);
+                --fs_free;
+                /* 大文件强制截断若中断在清除旧 Bank 前，超额块保留到下次挂载。 */
+                if (fallback && retired_count[index] < FS_RETIRED_MAX)
+                    retired[index][retired_count[index]++] = block;
+            }
+        }
+        logical += ext.count;
+    }
+    return 0;
+}
+
 static int load_inodes(void) {
     static const struct vnode empty;
     memset(nodes, 0, sizeof(nodes));
@@ -476,15 +500,19 @@ static int load_inodes(void) {
         if (count > 64) count = 64;
         if (swap_read_block((u64)fs_inode_start + (u64)base * 2, mount_io)) return -K_EINVAL;
         for (u32 i = 0; i < count; ++i) {
-            struct vnode candidate, best;
+            struct vnode candidate, best, older = empty;
             bool occupied = false;
             best = empty;
             for (unsigned bank = 0; bank < 2; ++bank) {
                 memcpy(&candidate, mount_io + (usize)i * 1024 + bank * 512, sizeof(candidate));
                 if (memcmp(&candidate, &empty, sizeof(candidate))) occupied = true;
                 if (!node_valid(&candidate, bank)) continue;
-                if (candidate.generation <= best.generation) continue;
-                best = candidate;
+                if (candidate.generation > best.generation) {
+                    older = best;
+                    best = candidate;
+                } else {
+                    older = candidate;
+                }
             }
             if (!(best.flags & FS_FLAG_USED)) {
                 /* 有内容却没有任何有效 Bank：保守地认为这个槽可能藏着文件。 */
@@ -497,15 +525,12 @@ static int load_inodes(void) {
             } else if (best.parent >= fs_inodes) {
                 best.flags |= FS_FLAG_DELETED; /* 父目录不存在：隐藏，避免挂到错的树上 */
             }
-            nodes[base + i] = best;
-            for (u32 e = 0; e < best.extents; ++e) {
-                if (!best.ext[e].start) continue;
-                for (u32 n = 0; n < best.ext[e].count; ++n) {
-                    u32 block = best.ext[e].start + n;
-                    if (bit_test(block_map, block)) continue;
-                    bit_set(block_map, block);
-                    --fs_free;
-                }
+            u32 index = base + i;
+            nodes[index] = best;
+            if (reserve_blocks(index, &best, false) ||
+                reserve_blocks(index, &older, true)) {
+                printk("[fs] mount refused: conflicting block ownership at inode %u\n", index);
+                return -K_EINVAL;
             }
         }
     }
@@ -826,6 +851,20 @@ i64 file_write(struct file_handle *f, const void *src, usize len) {
         needed = last + 1 - first; /* 覆盖：每个被触及的块都要复制到新块 */
     }
     if (needed > fs_free) return -K_ENOSPC;
+    /* 回退或发布失败后，已分配尾块在 EOF 之外可能残留未提交的追加。
+     * 即使新写入落在下一块，也必须先把即将暴露的间隙清零。 */
+    usize tail = node->size % FS_BLOCK_BYTES;
+    if (f->offset > node->size && tail) {
+        u32 block = map_block(node, node->size / FS_BLOCK_BYTES);
+        if (block) {
+            u8 *buffer = cache_fetch(block);
+            if (!buffer) return -K_EINVAL;
+            usize gap = f->offset - node->size;
+            if (gap > FS_BLOCK_BYTES - tail) gap = FS_BLOCK_BYTES - tail;
+            memset(buffer + tail, 0, gap);
+            if (cache_flush(block)) return -K_EINVAL;
+        }
+    }
     struct vnode next = *node;
     u32 replaced[FS_RETIRED_MAX];
     u32 replaced_count = 0;
@@ -984,7 +1023,7 @@ _Static_assert(POINT_BASE + 6 <= 128, "恢复点不得侵入换页区");
 struct point_header {
     u64 magic, generation;
     u32 size;
-    char path[32];
+    char path[32]; /* 零填充，满 32 字节时无结尾 NUL，禁止按 C 字符串读取。 */
     u32 crc;
     u8 reserved[456];
 };
@@ -1002,6 +1041,12 @@ static u32 point_crc(struct point *p) {
 static int read_point(struct point *best, struct point *older, const char *path) {
     static const struct point_header empty;
     bool occupied = false, valid = false;
+    char key[sizeof(best->header.path)] = {0};
+    if (path) {
+        usize length = strlen(path);
+        if (length > sizeof(key)) return -K_EINVAL;
+        memcpy(key, path, length);
+    }
     best->header.generation = 0;
     if (older) older->header.generation = 0;
     for (unsigned bank = 0; bank < 2; ++bank) {
@@ -1012,12 +1057,12 @@ static int read_point(struct point *best, struct point *older, const char *path)
         if (!memcmp(h, &empty, sizeof(empty))) continue;
         occupied = true;
         if (h->magic != POINT_MAGIC || !h->generation || h->generation % 2 != bank ||
-            h->size > sizeof(candidate.data) || h->path[0] != '/' || h->path[31]) continue;
+            h->size > sizeof(candidate.data) || h->path[0] != '/') continue;
         if (data_read(sector + 1, candidate.data) ||
             data_read(sector + 2, candidate.data + 512)) return -K_EINVAL;
         if (point_crc(&candidate) != h->crc) continue;
         valid = true;
-        if (path && strcmp(path, h->path)) continue;
+        if (path && memcmp(key, h->path, sizeof(key))) continue;
         if (h->generation > best->header.generation) {
             if (older && best->header.generation) *older = *best;
             *best = candidate;
@@ -1065,6 +1110,8 @@ int vfs_checkpoint(const char *path) {
     struct vnode *node;
     int rc = vfs_lookup(path, &node);
     if (rc) return rc;
+    usize length = strlen(path);
+    if (length > sizeof(((struct point_header *)0)->path)) return -K_EINVAL;
     if (node->size > sizeof(((struct point *)0)->data)) return -K_ENOSPC;
     struct point p;
     memset(&p, 0, sizeof(p));
@@ -1074,7 +1121,7 @@ int vfs_checkpoint(const char *path) {
     if (!generation) return -K_EINVAL;
     p.header = (struct point_header){.magic = POINT_MAGIC, .generation = generation,
                                      .size = node->size};
-    memcpy(p.header.path, path, strlen(path) + 1);
+    memcpy(p.header.path, path, length);
     struct file_handle file = {.node = node, .offset = 0, .index = (u32)(node - nodes)};
     if (file_read(&file, p.data, node->size) != (i64)node->size) return -K_EINVAL;
     p.header.crc = point_crc(&p);
@@ -1109,8 +1156,9 @@ int vfs_unwrite(const char *path) {
     struct point before, after;
     int rc = read_point(&after, &before, path);
     if (rc) return rc;
-    if (!before.header.generation || before.header.generation + 1 != after.header.generation ||
-        strcmp(path, before.header.path) || strcmp(path, after.header.path)) return -K_ENOENT;
+    /* read_point 已对两份路径做定长精确匹配。 */
+    if (!before.header.generation || before.header.generation + 1 != after.header.generation)
+        return -K_ENOENT;
     struct vnode *live;
     rc = vfs_lookup(path, &live);
     if (rc) return rc;

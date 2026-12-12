@@ -111,7 +111,10 @@ $(addprefix $(BUILD)/,fscl1.elf fscl2.elf fscl4.elf fsclwork.elf): $(TEST_ROOT)/
 FSOPS_CFLAGS := -Os -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 \
 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld
 FSOPS_APPS := fsdir.elf fsfile.elf fsseek.elf fschunk.elf fshold.elf fsafter.elf fsfill.elf fsverify.elf \
-fsseed.elf fsdata.elf fspower.elf fspowercheck.elf fspage.elf fspagecheck.elf
+fsseed.elf fsdata.elf fspower.elf fspowercheck.elf fspage.elf fspagecheck.elf fsgap.elf
+$(BUILD)/fsgap.elf: $(TEST_ROOT)/guest/fs_gap.c user/user.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(subst user/memory.ld,user/user.ld,$(FSOPS_CFLAGS)) -o $@ $<
 $(BUILD)/fsdir.elf: $(TEST_ROOT)/guest/fs_dir.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<

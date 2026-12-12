@@ -1,7 +1,7 @@
 """Exercise the real guest, across reboots on disposable raw images.
 
 新格式：数据盘上依次是超级块、inode 表（每个 inode 两个 512 B Bank）、按需分配的
-1 KiB 数据块。这里直接解码盘上结构，验证“数据先落盘、元数据后发布、坏 Bank 回退”。
+4 KiB 数据块。这里直接解码盘上结构，验证“数据先落盘、元数据后发布、坏 Bank 回退”。
 """
 import argparse
 import shutil
@@ -201,6 +201,39 @@ def main():
             damage(image, sector, field)
             boot(image, (pin, 0), ('recoveras /draft /checked', 0))
             assert contents(image, b'checked') == expected, label
+        # Remount and allocate another file before damaging the active bank.
+        reuse = root / 'reuse.img'
+        shutil.copyfile(fixture, reuse)
+        boot(reuse, ('run counter.elf', 1))
+        assert content_of(reuse.read_bytes(), older) == original, 'fallback block reused'
+        # Overwriting the older bank should release its private block again.
+        released = root / 'released.img'
+        shutil.copyfile(reuse, released)
+        boot(released, (edit, 3), ('recoveras /draft /next', 0))
+        assert generations(released.read_bytes(), b'next')[-1]['extents'] == older['extents']
+        damage(reuse, newer['sector'], NODE_CRC_OFFSET)
+        boot(reuse, (pin, 0), ('recoveras /draft /seen', 0))
+        assert contents(reuse, b'seen') == original
+
+        gap = root / 'gap.img'
+        with gap.open('xb') as stream:
+            stream.truncate(DISK_BYTES)
+        boot(gap, ('run fsgap.elf', 37))
+        for name in (b'near', b'far'):
+            assert contents(gap, name) == b'AX'
+            damage(gap, generations(gap.read_bytes(), name)[-1]['sector'], NODE_CRC_OFFSET)
+            assert contents(gap, name) == b'A'
+        boot(gap, ('run fsgap.elf', 37))
+        assert contents(gap, b'near') == b'A\x00Z'
+        assert contents(gap, b'far') == b'A' + bytes(4095) + b'Z'
+
+        # A full-width path has no spare byte for a terminator on disk.
+        longest = '/' + 'n' * 31
+        boot(reuse, ('recoveras /draft ' + longest, 0), ('checkpoint ' + longest, 0))
+        boot(reuse, ('restore ' + longest[:-1], -2), ('restore ' + longest, 0))
+        assert contents(reuse, longest[1:].encode()) == original
+        print('PASS: remount ownership, sparse tail after fallback, 31-byte name')
+
         broken = root / 'both-invalid.img'
         shutil.copyfile(fixture, broken)
         damage(broken, older['sector'], 0)
