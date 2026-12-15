@@ -20,6 +20,10 @@ static u8 *user_span(struct user_task *t,const u8 *text,uptr addr,bool writing,u
     *available=PAGE_SIZE-off;
     if (base==USER_STACK) return t->stack+off;
     if (base==USER_TEXT && !writing) return (u8 *)text+off;
+    if (private_range(t,addr)) {
+        u8 *p=private_page(t,addr);
+        return p ? p+off : NULL;
+    }
     u8 *page=data_page(t,addr);
     if (!page) return NULL;
     t->leaf[(addr>>12)&511] |= PTE_A;
@@ -39,10 +43,25 @@ static bool copy_name(struct user_task *t,const u8 *text,uptr addr,char *out,usi
     return false;
 }
 /* 由 fd 取句柄；fd 3 起依次对应 files[0..USER_OPEN_FILES-1]。 */
+/* Shared open descriptions survive exec and the last close owns vfs_close. */
+struct open_file { struct file_handle handle; unsigned refs; };
+static struct open_file descriptions[USER_TASK_LIMIT*USER_OPEN_FILES];
+
+static int close_one(struct user_task *t,unsigned index) {
+    struct open_file *file=t->files[index];
+    t->files[index]=NULL;
+    return --file->refs ? 0 : vfs_close(&file->handle);
+}
+
+void close_files(struct user_task *t) {
+    for (unsigned i=0;i<USER_OPEN_FILES;++i)
+        if (t->files[i]) close_one(t,i);
+}
+
 static struct file_handle *task_file(struct user_task *t, u64 fd) {
     if (fd < 3 || fd >= 3 + USER_OPEN_FILES) return NULL;
-    struct file_handle *file = &t->files[fd - 3];
-    return file->node ? file : NULL;
+    struct open_file *file=t->files[fd-3];
+    return file ? &file->handle : NULL;
 }
 /* 按系统调用号处理进程文件描述符和缓冲区，把结果放回用户上下文。
  * 目录/文件操作与读写走同一个文件系统后端，不按路径名分派。 */
@@ -51,6 +70,18 @@ static i64 task_io(struct user_task *t,const u8 *text) {
     u64 call=f->x[17],arg0=f->x[10];
     char path[128];
     switch (call) {
+    case SYS_MMAP: return map_private(t,0,arg0,false);
+    case SYS_MUNMAP: return map_private(t,arg0,f->x[11],true);
+    case SYS_GETPPID: return t->parent;
+    case SYS_DUP:
+        if (!task_file(t,arg0)) return -K_EBADF;
+        for (unsigned i=0;i<USER_OPEN_FILES;++i) {
+            if (t->files[i]) continue;
+            t->files[i]=t->files[arg0-3];
+            ++t->files[i]->refs;
+            return i+3;
+        }
+        return -K_ENOSPC;
     case SYS_GETPID: return t->pid;
     case SYS_LIST: return vfs_list();
     case SYS_OPEN: case SYS_OPEN_EXISTING: case SYS_OPEN_APPEND:
@@ -61,9 +92,17 @@ static i64 task_io(struct user_task *t,const u8 *text) {
                    call==SYS_OPEN_APPEND ? VFS_OPEN_APPEND :
                    call==SYS_OPEN_TRUNC ? VFS_OPEN_TRUNC : VFS_OPEN_EXCL;
         for (unsigned i=0;i<USER_OPEN_FILES;++i) {
-            if (t->files[i].node) continue;
-            int rc=vfs_open_mode(path,mode,&t->files[i]);
-            return rc ? rc : (i64)i+3;
+            if (t->files[i]) continue;
+            for (unsigned j=0;j<USER_TASK_LIMIT*USER_OPEN_FILES;++j) {
+                struct open_file *d=&descriptions[j];
+                if (d->refs) continue;
+                int rc=vfs_open_mode(path,mode,&d->handle);
+                if (rc) return rc;
+                d->refs=1;
+                t->files[i]=d;
+                return i+3;
+            }
+            return -K_ENOSPC;
         }
         return -K_ENOSPC;
     }
@@ -82,6 +121,7 @@ static i64 task_io(struct user_task *t,const u8 *text) {
         struct file_handle *file=task_file(t,arg0);
         if (!file) return -K_EBADF;
         /* 返回 64 位偏移：mtime 之外的任何路径都不得把它截成 int。 */
+        if (f->x[12] > 2) return -K_EINVAL;
         return vfs_seek(file,(i64)f->x[11],(u32)f->x[12]);
     }
     }
@@ -91,14 +131,14 @@ static i64 task_io(struct user_task *t,const u8 *text) {
     if (!console) {
         file=task_file(t,arg0);
         if (!file) return -K_EBADF;
-        if (call==SYS_CLOSE) return vfs_close(file);
+        if (call==SYS_CLOSE) return close_one(t,arg0-3);
     }
     usize count = f->x[12];
     if (call == SYS_READ && count) {
         uptr addr = f->x[11];
         /* Preserve invalid destination errors even when the file is empty. */
         bool stack = (addr & ~(PAGE_SIZE - 1UL)) == USER_STACK;
-        if (!stack && (addr < USER_DATA_BASE || addr - USER_DATA_BASE >= t->data_size))
+        if (!stack && !private_range(t,addr) && (addr < USER_DATA_BASE || addr - USER_DATA_BASE >= t->data_size))
             return -K_EINVAL;
         usize remaining = file_remaining(file);
         if (count > remaining) count = remaining;
@@ -124,6 +164,34 @@ static i64 task_io(struct user_task *t,const u8 *text) {
     return done;
 }
 static struct user_task pool[USER_TASK_LIMIT];
+static struct user_task *remote, *current_io;
+static u64 turns;
+u64 io_turns(void) { return turns; }
+
+/* Only execute user instructions while the kernel has a pending descriptor.
+ * A syscall/fault is saved for the outer dispatch loop. Never re-enter VFS. */
+bool io_dispatch(void) {
+    if (!current_io || current_io->state!=PROC_RUNNING) return false;
+    /* Never borrow a turn from the next RR pass. In particular, a sleep
+     * issued in that pass must not be deferred behind a full rotation. */
+    for (unsigned k=current_io->slot+1;k<USER_TASK_LIMIT;++k) {
+        struct user_task *other=&pool[k];
+        if (other==remote || other->state!=PROC_READY || !other->owns_backing ||
+            other->trap_pending) continue;
+        current_io->state=PROC_BLOCKED;
+        other->state=PROC_RUNNING;
+        select_table(other->table);
+        user_step(&other->ctx);
+        select_kernel_table();
+        ++turns;
+        u64 cause=other->ctx.regs.scause;
+        other->trap_pending=!(cause >> 63);
+        other->state=PROC_READY;
+        current_io->state=PROC_RUNNING;
+        return !(cause >> 63);
+    }
+    return false;
+}
 static unsigned occupied_slots(void) {
     unsigned n = 0;
     for (unsigned i = 0; i < USER_TASK_LIMIT; ++i) n += pool[i].state != PROC_UNUSED;
@@ -133,27 +201,65 @@ static u64 clock_time(void) {
     u64 tick; __asm__ volatile("rdtime %0" : "=r"(tick)); return tick;
 }
 /* 为子进程选择任务槽并装入程序。成功后父进程获得子进程标识。 */
-static i64 spawn_disk(struct user_task *parent, const u8 *image, unsigned pid) {
+/* Stage a new image in a free swap slot before changing any visible state. */
+static int build_image(struct user_task *t,const char *name,
+                       struct user_task *parent,const u8 *image) {
+    t->backing=unused_backing();
+    if (t->backing==USER_TASK_LIMIT) return -K_ENOMEM;
+    t->owned_text=page_alloc();
+    t->stack=page_alloc();
+    if (!t->owned_text || !t->stack || !prepare_task(t,t->owned_text))
+        return -K_ENOMEM;
+    int rc;
+    if (name) {
+        t->ctx.regs.x[2]=USER_STACK+PAGE_SIZE;
+        rc=disk_load_elf(name,t->owned_text,USER_TEXT,&t->ctx.regs.sepc,
+                         t->backing,&t->data_size);
+    } else {
+        memcpy(t->owned_text,image,PAGE_SIZE);
+        t->ctx.regs=parent->ctx.regs;
+        t->ctx.regs.x[10]=0;
+        rc=copy_space(t,parent);
+    }
+    if (rc) return rc;
+    claim_task_backing(t);
+    __asm__ volatile("fence.i" ::: "memory");
+    return 0;
+}
+
+static i64 spawn_disk(struct user_task *parent,const u8 *image,unsigned pid,bool forked) {
     char name[100];
-    if (!copy_name(parent,image,parent->ctx.regs.x[10],name,sizeof(name))) return -K_EINVAL;
-    for (unsigned i = 0; i < USER_TASK_LIMIT; ++i) {
-        struct user_task *t = &pool[i];
-        if (t->state != PROC_UNUSED) continue;
-        *t = (struct user_task){.pid=pid, .parent=parent->pid,.slot=i};
-        t->owned_text = page_alloc(); t->stack = page_alloc();
-        int rc = -K_ENOMEM;
-        if (t->owned_text && t->stack && prepare_task(t,t->owned_text))
-            rc = disk_load_elf(name,t->owned_text,USER_TEXT,&t->ctx.regs.sepc,i,&t->data_size);
+    if (!forked && !copy_name(parent,image,parent->ctx.regs.x[10],name,sizeof(name)))
+        return -K_EINVAL;
+    for (unsigned i=0;i<USER_TASK_LIMIT;++i) {
+        struct user_task *t=&pool[i];
+        if (t->state!=PROC_UNUSED) continue;
+        *t=(struct user_task){.pid=pid,.parent=parent->pid,.slot=i};
+        int rc=build_image(t,forked ? NULL : name,parent,image);
         if (rc) { release_task(t); return rc; }
-        claim_task_backing(t);
-        t->ctx.regs.x[2] = USER_STACK + PAGE_SIZE;
-        __asm__ volatile("fence.i" ::: "memory");
-        t->state = PROC_READY;
+        if (forked) for (unsigned j=0;j<USER_OPEN_FILES;++j) {
+            t->files[j]=parent->files[j];
+            if (t->files[j]) ++t->files[j]->refs;
+        }
+        t->state=PROC_READY;
         return pid;
     }
     return -K_ENOMEM;
 }
-/* 等待前核对父子关系，避免取走其他进程的退出状态。 */
+
+static int replace_image(struct user_task *t,const u8 *image) {
+    char name[100];
+    if (!copy_name(t,image,t->ctx.regs.x[10],name,sizeof(name))) return -K_EINVAL;
+    struct user_task next={.pid=t->pid,.parent=t->parent,.slot=t->slot,.state=PROC_RUNNING};
+    int rc=build_image(&next,name,t,image);
+    if (rc) { release_task(&next); return rc; }
+    memcpy(next.files,t->files,sizeof(next.files));
+    memset(t->files,0,sizeof(t->files));
+    release_task(t);
+    *t=next;
+    return 0;
+}
+
 static struct user_task *child_of(unsigned parent, u64 pid) {
     for (unsigned i=0; i<USER_TASK_LIMIT; ++i)
         if (pool[i].state != PROC_UNUSED && pool[i].parent==parent && pool[i].pid==pid) return &pool[i];
@@ -206,6 +312,7 @@ unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *te
     }
     if (proc_profile_active) proc_profile_start(occupied_slots());
     __asm__ volatile("csrci sip,2; csrsi sie,2" ::: "memory");
+    remote = current_io = NULL;
     unsigned sleepers = 0;
     bool allow_early_wake = true;
     while (live) {
@@ -220,6 +327,7 @@ unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *te
             struct user_task *t=&pool[i];
             struct trap_frame *f=&t->ctx.regs;
             struct sched_sample *s = samples && i < count ? &samples[i] : NULL;
+            if (remote==t && !worker_try_join()) continue;
             bool was_blocked = t->state == PROC_BLOCKED;
             if (t->state==PROC_BLOCKED && t->input_wait) {
                 int ch=console_getc();
@@ -240,21 +348,37 @@ unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *te
             bool first_entry = true;
             u64 slice_deadline = clock_time() + TIMER_SLICE_TICKS;
             ran=true; t->state=PROC_RUNNING;
+            current_io=(!samples && !proc_profile_active && t->owns_backing) ? t : NULL;
             while (t->state==PROC_RUNNING) {
                 arm_timer_deadline(slice_deadline, sleepers, allow_early_wake);
                 /* 用户寄存器与地址空间必须属于同一进程，先切页表再恢复现场。 */
-                select_table(t->table);
+                bool deferred = t->trap_pending;
+                t->trap_pending=false;
+                bool delegated = remote == t;
+                if (delegated) {
+                    remote = NULL;
+                } else if (!deferred) {
+                    if (!remote && !samples && !proc_profile_active && t->owns_backing) {
+                        for (unsigned k = i+1; k < USER_TASK_LIMIT; ++k) {
+                            struct user_task *other = &pool[k];
+                            if (other->state != PROC_READY || other->trap_pending || !other->owns_backing) continue;
+                            if (worker_start(other)) remote = other;
+                            break;
+                        }
+                    }
+                    select_table(t->table);
+                }
                 if (proc_profile_active && first_entry) {
                     proc_profile_dispatch(t, proc_profile_tick());
                     first_entry = false;
                 }
                 u64 entered = proc_profile_active ? proc_profile_tick() : 0;
-                user_step(&t->ctx);
+                if (!delegated && !deferred) user_step(&t->ctx);
                 if (proc_profile_active) proc_profile_runtime(t, proc_profile_tick() - entered);
                 /* 陷入后恢复内核地址空间，再解释异常原因或访问其他任务。 */
-                select_kernel_table();
+                if (!delegated && !deferred) select_kernel_table();
                 if (f->scause==((1UL<<63)|1)) {
-                    __asm__ volatile("csrci sip,2" ::: "memory");
+                    if (!delegated) __asm__ volatile("csrci sip,2" ::: "memory");
                     ++ticks;
                     if (s) s->ready_since = clock_time();
                     if (proc_profile_active) {
@@ -281,9 +405,16 @@ unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *te
                         if (f->x[10]>60000) { f->x[10]=-K_EINVAL; continue; }
                         if (f->x[10]) sleepers |= 1U << i;
                         t->wake_time=clock_time()+10000*f->x[10]; f->x[10]=0; t->state=PROC_BLOCKED; continue;
+                    case SYS_EXEC: {
+                        int rc=replace_image(t,image);
+                        if (rc) f->x[10]=rc;
+                        else image=t->owned_text;
+                        continue;
+                    }
+                    case SYS_FORK:
                     case SYS_SPAWN: {
                         u64 started = proc_profile_active ? proc_profile_tick() : 0;
-                        i64 pid=spawn_disk(t,image,next_pid);
+                        i64 pid=spawn_disk(t,image,next_pid,f->x[17]==SYS_FORK);
                         if (proc_profile_active) {
                             u64 now = proc_profile_tick();
                             proc_profile_spawn(now - started, pid, occupied_slots());
@@ -345,6 +476,9 @@ unsigned run_tasks_profiled(struct user_task *initial, usize count, const u8 *te
             __asm__ volatile("csrci sip,2; wfi" ::: "memory");
         }
     }
+    current_io=NULL;
+    KASSERT(!remote);
+    cache_trim();
     if (proc_profile_active) proc_profile_finish();
     __asm__ volatile("csrci sie,2; csrci sip,2" ::: "memory");
     for (usize i=0;i<count;++i) initial[i]=pool[i];

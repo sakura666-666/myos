@@ -62,8 +62,13 @@ void vm_init(void) {
     }
     for (uptr port = 0x10001000; port <= 0x10008000; port += PAGE_SIZE)
         map_page(port, port, PTE_R | PTE_W);
+    /* virt PLIC priority, S-mode enables and claim/complete (hart 0). */
+    map_page(0x0c000000,0x0c000000,PTE_R|PTE_W);
+    map_page(0x0c002000,0x0c002000,PTE_R|PTE_W);
+    map_page(0x0c201000,0x0c201000,PTE_R|PTE_W);
     map_page(PLATFORM_UART_BASE, PLATFORM_UART_BASE, PTE_R | PTE_W);
     map_page(PLATFORM_TEST_BASE, PLATFORM_TEST_BASE, PTE_R | PTE_W);
+    map_page(0x02000000UL,0x02000000UL,PTE_R|PTE_W);
     map_page(0x02004000UL, 0x02004000UL, PTE_R | PTE_W);
 
     /* 临时别名验证硬件确实翻译了虚拟地址，复用 UART 所在的末级页表，验证后撤销映射。 */
@@ -162,9 +167,15 @@ static unsigned count_backing_owners(void) {
 }
 
 /* 磁盘按进程槽固定划分，不分配独立的交换槽来装一页。记录的是活动所有者。 */
+unsigned unused_backing(void) {
+    for (unsigned i=0;i<USER_TASK_LIMIT;++i)
+        if (!(backing_owners & (1U<<i))) return i;
+    return USER_TASK_LIMIT;
+}
+
 void claim_task_backing(struct user_task *t) {
-    KASSERT(t->slot < 8 && !t->owns_backing);
-    unsigned bit = 1U << t->slot;
+    KASSERT(t->backing < 8 && !t->owns_backing);
+    unsigned bit = 1U << t->backing;
     KASSERT(!(backing_owners & bit));
     backing_owners |= bit;
     t->owns_backing = true;
@@ -282,7 +293,7 @@ static bool read_page_group(struct user_task *t, unsigned page) {
     }
     ++stats.swap_requests;
     mem_observe_read(t, PAGE_BLOCK_SIZE);
-    if (swap_read_block(SWAP_SECTOR(t->slot, page), block)) {
+    if (swap_read_block(SWAP_SECTOR(t->backing, page), block)) {
         ++stats.group_read_errors;
         page_free_block(block);
         return false;
@@ -331,8 +342,64 @@ static void mem_profile_resident(const struct user_task *t) {
     }
 }
 
+/* Anonymous mappings reserve VA first. Only touched pages consume frames. */
+static void drop_private(struct user_task *t, uptr addr) {
+    u64 *pte=&t->leaf[(addr>>12)&511];
+    if (*pte & PTE_V) {
+        void *p=(void *)((*pte>>10)<<12);
+        *pte=0;
+        page_free(p);
+    }
+}
+
+i64 map_private(struct user_task *t, uptr addr, usize bytes, bool remove) {
+    if (!bytes || bytes>MAP_PAGES*PAGE_SIZE) return -K_EINVAL;
+    unsigned n=(bytes+PAGE_SIZE-1)/PAGE_SIZE;
+    if (remove) {
+        if (addr<MAP_BASE || addr>MAP_BASE+(MAP_PAGES-n)*PAGE_SIZE ||
+            (addr & (PAGE_SIZE-1))) return -K_EINVAL;
+        unsigned start=(addr-MAP_BASE)/PAGE_SIZE;
+        for (unsigned i=0;i<n;++i)
+            if (!t->mapped[start+i]) return -K_EINVAL;
+        for (unsigned i=0;i<n;++i) {
+            drop_private(t,addr+i*PAGE_SIZE);
+            t->mapped[start+i]=false;
+        }
+        return 0;
+    }
+    unsigned run=0;
+    for (unsigned i=0;i<MAP_PAGES;++i) {
+        run=t->mapped[i] ? 0 : run+1;
+        if (run==n) {
+            unsigned start=i+1-n;
+            for (unsigned j=0;j<n;++j) t->mapped[start+j]=true;
+            return MAP_BASE+start*PAGE_SIZE;
+        }
+    }
+    return -K_ENOMEM;
+}
+
+bool private_range(struct user_task *t, uptr addr) {
+    if (addr>=MAP_BASE && addr<MAP_BASE+MAP_PAGES*PAGE_SIZE)
+        return t->mapped[(addr-MAP_BASE)/PAGE_SIZE];
+    return addr<USER_STACK && addr>=USER_STACK-(STACK_LIMIT-1)*PAGE_SIZE &&
+           addr>=USER_STACK-(t->stack_extra+1)*PAGE_SIZE;
+}
+
+u8 *private_page(struct user_task *t, uptr addr) {
+    if (!private_range(t,addr)) return NULL;
+    u64 *pte=&t->leaf[(addr>>12)&511];
+    if (*pte & PTE_V) return (u8 *)((*pte>>10)<<12);
+    u8 *p=page_alloc();
+    if (!p) return NULL;
+    *pte=table_entry(p)|PTE_U|PTE_R|PTE_W|PTE_A|PTE_D;
+    if (addr>=USER_STACK-(STACK_LIMIT-1)*PAGE_SIZE) ++t->stack_extra;
+    return p;
+}
+
 static bool resolve_data_fault(struct user_task *t, uptr addr) {
     ++stats.faults;
+    if (private_range(t,addr)) return private_page(t,addr)!=NULL;
     if (addr < USER_DATA_BASE || addr - USER_DATA_BASE >= t->data_size) return false;
     unsigned page = (addr - USER_DATA_BASE) / PAGE_SIZE;
     if (mem_observe.active) ++t->observation.faults;
@@ -389,7 +456,7 @@ u8 *data_page(struct user_task *t,uptr addr) {
             /* D 位表示页被写过。等整页写回成功，才能撤销映射并复用页框。 */
             if (*victim&PTE_D) {
                 ++stats.swap_requests;
-                if (swap_transfer_page(SWAP_SECTOR(t->slot,old), frame, true)) return NULL;
+                if (swap_transfer_page(SWAP_SECTOR(t->backing,old), frame, true)) return NULL;
                 ++stats.dirty_outs;
             }
             if (mem_observe.active) mem_observe_access(t, i, *victim, true);
@@ -400,7 +467,7 @@ u8 *data_page(struct user_task *t,uptr addr) {
         }
         ++stats.swap_requests;
         mem_observe_read(t, PAGE_SIZE);
-        if (swap_transfer_page(SWAP_SECTOR(t->slot,page), frame, false)) {
+        if (swap_transfer_page(SWAP_SECTOR(t->backing,page), frame, false)) {
             page_free(frame);
             t->resident[i].frame = NULL;
             return NULL;
@@ -415,17 +482,60 @@ u8 *data_page(struct user_task *t,uptr addr) {
     }
 }
 /* 归还此任务持有的驻留页，避免后续复用任务槽时泄漏物理内存。 */
+/* Snapshot the stopped parent without evicting its dirty resident pages.
+ * A failed copy only touches the unpublished child's private backing slot. */
+int copy_space(struct user_task *dst,struct user_task *src) {
+    memcpy(dst->stack,src->stack,PAGE_SIZE);
+    memcpy(dst->mapped,src->mapped,sizeof(src->mapped));
+    for (unsigned i=1;i<=src->stack_extra;++i) {
+        uptr va=USER_STACK-i*PAGE_SIZE;
+        u8 *page=private_page(dst,va);
+        if (!page) return -K_ENOMEM;
+        memcpy(page,private_page(src,va),PAGE_SIZE);
+    }
+    for (unsigned i=0;i<MAP_PAGES;++i) {
+        uptr va=MAP_BASE+i*PAGE_SIZE;
+        u64 pte=src->leaf[(va>>12)&511];
+        if (!(pte&PTE_V)) continue;
+        u8 *page=private_page(dst,va);
+        if (!page) return -K_ENOMEM;
+        memcpy(page,(void *)((pte>>10)<<12),PAGE_SIZE);
+    }
+    dst->data_size=src->data_size;
+    if (!src->data_size) return 0;
+    u8 *scratch=page_alloc();
+    if (!scratch) return -K_ENOMEM;
+    int rc=0;
+    for (unsigned i=0;i*PAGE_SIZE<src->data_size;++i) {
+        u64 pte=src->leaf[((USER_DATA_BASE>>12)&511)+i];
+        void *p=scratch;
+        if (pte&PTE_V) p=(void *)((pte>>10)<<12);
+        else if (swap_transfer_page(SWAP_SECTOR(src->backing,i),p,false)) {
+            rc=-K_EINVAL; break;
+        }
+        if (swap_transfer_page(SWAP_SECTOR(dst->backing,i),p,true)) {
+            rc=-K_EINVAL; break;
+        }
+    }
+    page_free(scratch);
+    return rc;
+}
+
 void release_task(struct user_task *t) {
     /* 进程没 close 就退出时由内核代关句柄：既防止句柄泄漏，也完成 unlink 的延迟回收。 */
-    vfs_release_all(t->files, USER_OPEN_FILES);
+    close_files(t);
     if (mem_observe.active && t->owns_backing) (void)mem_observe_record(t, 0, true);
     if (t->owns_backing) {
-        unsigned bit = 1U << t->slot;
+        unsigned bit = 1U << t->backing;
         KASSERT(backing_owners & bit);
         backing_owners &= ~bit;
         t->owns_backing = false;
     }
     for (unsigned i=0;i<USER_RESIDENT_PAGES;++i) if (t->resident[i].frame) page_free(t->resident[i].frame);
+    for (unsigned i=0;i<MAP_PAGES;++i)
+        if (t->mapped[i]) drop_private(t,MAP_BASE+i*PAGE_SIZE);
+    for (unsigned i=1;i<=t->stack_extra;++i)
+        drop_private(t,USER_STACK-i*PAGE_SIZE);
     if (t->table) page_free(t->table);
     if (t->middle) page_free(t->middle);
     if (t->leaf) page_free(t->leaf);
@@ -490,6 +600,7 @@ i64 user_run_hello(void) {
 
 /* 保存空闲页基线，装载 ELF 并启动任务，退出后核对回收数量。 */
 i64 user_run_disk(const char *name) {
+    cache_trim();
     stats = (struct paging_stats){0};
     usize before=page_free_count();
     struct image_pages pages = { .text = page_alloc() };
@@ -503,6 +614,12 @@ i64 user_run_disk(const char *name) {
     map_user_image(&pages);
     i64 status=run_loaded_image(pages, entry, data_size, true);
     if (!reclaim_active) KASSERT(page_free_count() == before);
+    u64 h,m,e,r;
+    cache_stats(&h,&m,&e,&r);
+    printk("[cache] hits=%lu misses=%lu evictions=%lu returned=%lu\n",h,m,e,r);
+    u64 irqs, waits;
+    block_stats(&irqs,&waits);
+    printk("[runtime] worker=%lu irq=%lu wfi=%lu io_turns=%lu\n",worker_count(),irqs,waits,io_turns());
     printk("[paging] faults=%u page_ins=%u dirty_outs=%u swap_requests=%u table_switches=%u groups=%u group_fallbacks=%u "
            "already_mapped=%u insufficient_slots=%u block_unavailable=%u group_read_errors=%u\n",
            stats.faults, stats.page_ins, stats.dirty_outs, stats.swap_requests, stats.table_switches,

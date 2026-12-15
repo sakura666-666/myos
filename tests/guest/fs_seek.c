@@ -53,8 +53,47 @@ static void want(const char *tag, long actual, long expected)
     if (actual != expected) fail(tag, actual);
 }
 
+/* Failed loads must not consume any of the seven child slots. */
+static void check_children(void)
+{
+    enum { SPAWN = 8, WAIT = 9 };
+    long children[7];
+    for (unsigned i = 0; i < 10; ++i)
+        want("missing-child", call(SPAWN, (u64)"absent.elf", 0, 0), -ENOENT);
+    for (unsigned i = 0; i < 7; ++i) {
+        children[i] = call(SPAWN, (u64)"diskhello.elf", 0, 0);
+        if (children[i] <= 0) fail("spawn", children[i]);
+    }
+    for (unsigned i = 0; i < 7; ++i) {
+        want("child-status", call(WAIT, children[i], 0, 0), 7);
+        want("already-reaped", call(WAIT, children[i], 0, 0), -22);
+    }
+}
+
 void _start(void)
 {
+    check_children();
+    const char *limit = "/1234567890123456789012345678901";
+    long fd = call(SYS_OPEN_TRUNC, (u64)limit, 0, 0);
+    want("max-name", fd, 3);
+    want("seed", call(SYS_WRITE, fd, (u64)"K", 1), 1);
+    want("long-name", call(SYS_OPEN_TRUNC,
+         (u64)"/12345678901234567890123456789012", 0, 0), -22);
+    want("rewind", call(SYS_SEEK, fd, 0, SET), 0);
+    want("readonly", call(SYS_READ, fd, (u64)"K", 1), -22);
+    want("unmapped", call(SYS_WRITE, fd, 0, 1), -22);
+    want("offset", call(SYS_SEEK, fd, 0, 1), 0);
+    want("read-seed", call(SYS_READ, fd, (u64)buf, 1), 1);
+    want("seed-intact", buf[0], 'K');
+    want("bad-origin", call(SYS_SEEK, fd, 0, 1UL << 32), -22);
+    want("overflow", call(SYS_SEEK, fd, 0x7fffffffffffffffUL, 1), -22);
+    want("underflow", call(SYS_SEEK, fd, 1UL << 63, 2), -22);
+    want("unchanged", call(SYS_SEEK, fd, 0, 1), 1);
+    want("largest", call(SYS_SEEK, fd, 0xffffffffUL, SET), 0xffffffffL);
+    want("past-max", call(SYS_SEEK, fd, 1, 1), -22);
+    want("still-max", call(SYS_SEEK, fd, 0, 1), 0xffffffffL);
+    want("close-limit", call(SYS_CLOSE, fd, 0, 0), 0);
+    want("unlink-limit", call(SYS_UNLINK, (u64)limit, 0, 0), 0);
     /* 1) seek 越过文件尾再写：中间必须读回全 0 */
     long hole = call(SYS_OPEN_TRUNC, (u64)"/hole", 0, 0);
     want("hole-open", hole, 3);

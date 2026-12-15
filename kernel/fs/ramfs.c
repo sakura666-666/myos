@@ -14,7 +14,7 @@
  *      不占空间，读取时按全零返回（seek 越过文件尾再写就产生这种洞）；
  *   3. 空闲块位图不落盘，挂载时由 inode 的 extent 重建；
  *   4. 每个 inode 有奇偶两个 Bank（512 B，CRC32）：新块先写、元数据后发布，崩溃可回退；
- *   5. 块缓存固定 256 行 × 4 KiB = 1 MiB，文件数据不经内核大数组常驻；
+ *   5. 块缓存按需分配，最多 256 行 × 4 KiB = 1 MiB，文件数据不经内核大数组常驻；
  *   6. 删除采用"先标记后回收"：还有打开句柄时只置 DELETED，最后一个句柄关闭（或进程退出
  *      自动关闭）时才释放数据块并清空两个 Bank，避免把正在被读的数据抽走。
  */
@@ -34,7 +34,7 @@
 #define FS_EXTENTS         56
 #define FS_INODE_MAX       2048                            /* 静态 inode 表 = 1 MiB */
 #define FS_BLOCK_MAX       2097152UL                       /* 位图 256 KiB，覆盖 8 GiB 数据区 */
-#define FS_CACHE_LINES     256                             /* 固定 1 MiB 块缓存 */
+#define FS_CACHE_LINES     256                             /* 块缓存上限 1 MiB */
 #define FS_RETIRED_MAX     16
 #define FS_VERSION         3U
 #define FS_SB_MAGIC        0x4541535446533032UL /* "EASTFS02" */
@@ -96,9 +96,24 @@ static u32 retired[FS_INODE_MAX][FS_RETIRED_MAX];
 static u8 retired_count[FS_INODE_MAX];
 
 /* 写穿式直映块缓存：文件读写不必每次重新发起设备事务。 */
-static u32 cache_tag[FS_CACHE_LINES];
-static bool cache_valid[FS_CACHE_LINES];
-static u8 cache_data[FS_CACHE_LINES][FS_BLOCK_BYTES];
+/* Hart 0 owns the cache. A borrowed pointer lasts until the next lookup.
+ * All modifications are write-through. A failed write discards its copy. */
+#define WAYS 4
+struct line { u8 *data; u32 tag; bool valid, hot; };
+static struct line cache[FS_CACHE_LINES / WAYS][WAYS];
+static unsigned hand[FS_CACHE_LINES / WAYS];
+static u64 hits, misses, evictions, returned;
+void cache_stats(u64 *h,u64 *m,u64 *e,u64 *r) {
+    *h=hits; *m=misses; *e=evictions; *r=returned;
+}
+void cache_trim(void) {
+    for (unsigned set=0; set<FS_CACHE_LINES/WAYS; ++set)
+        for (unsigned i=0; i<WAYS; ++i) {
+            struct line *l=&cache[set][i];
+            if (l->data) { page_free(l->data); ++returned; }
+            *l=(struct line){0};
+        }
+}
 static u8 page_io[FS_BLOCK_BYTES] __attribute__((aligned(8)));
 static u8 mount_io[PAGE_BLOCK_SIZE] __attribute__((aligned(8)));
 
@@ -133,33 +148,62 @@ static u64 block_sector(u32 block) {
 }
 
 /* 取一块可读缓冲；未命中时一次 4 KiB 整页读入。 */
-static u8 *cache_fetch(u32 block) {
-    u32 line = block % FS_CACHE_LINES;
-    if (cache_valid[line] && cache_tag[line] == block) return cache_data[line];
-    cache_valid[line] = false;
-    if (data_transfer_page(block_sector(block), cache_data[line], false)) return NULL;
-    cache_tag[line] = block;
-    cache_valid[line] = true;
-    return cache_data[line];
+static struct line *find_line(u32 block) {
+    struct line *set = cache[block % (FS_CACHE_LINES / WAYS)];
+    for (unsigned i=0;i<WAYS;++i)
+        if (set[i].valid && set[i].tag==block) return &set[i];
+    return NULL;
 }
 
-/* 新块整块清零后再交给调用者：块里永远不会有上一位使用者的残留内容。 */
-static u8 *cache_take(u32 block) {
-    u32 line = block % FS_CACHE_LINES;
-    cache_tag[line] = block;
-    cache_valid[line] = true;
-    memset(cache_data[line], 0, FS_BLOCK_BYTES);
-    return cache_data[line];
+static u8 *get_block(u32 block, bool fresh) {
+    struct line *l=find_line(block);
+    if (l) {
+        ++hits;
+        l->hot=true;
+        if (fresh) memset(l->data,0,FS_BLOCK_BYTES);
+        return l->data;
+    }
+    ++misses;
+    unsigned key=block % (FS_CACHE_LINES / WAYS);
+    struct line *set=cache[key];
+    for (unsigned i=0;i<WAYS;++i) {
+        if (set[i].valid) continue;
+        l=&set[i];
+        if (!l->data && page_free_count()>64) l->data=page_alloc();
+        if (l->data) break;
+        l=NULL;
+    }
+    if (!l) {
+        for (unsigned i=0;i<2*WAYS;++i) {
+            struct line *q=&set[hand[key]++ % WAYS];
+            if (!q->data) continue;
+            if (q->hot) { q->hot=false; continue; }
+            l=q; ++evictions; break;
+        }
+    }
+    if (!l) {
+        /* No page in this set under pressure: return clean pages first. */
+        cache_trim();
+        l=set;
+        if (!(l->data=page_alloc())) return NULL;
+    }
+    l->valid=false;
+    if (fresh) memset(l->data,0,FS_BLOCK_BYTES);
+    else if (data_transfer_page(block_sector(block),l->data,false)) return NULL;
+    l->tag=block;
+    l->valid=true;
+    return l->data;
 }
-
-/* 一次设备事务提交整块（4 KiB），不会出现只写半个块的情况。 */
+static u8 *cache_fetch(u32 block) { return get_block(block,false); }
+static u8 *cache_take(u32 block) { return get_block(block,true); }
 static int cache_flush(u32 block) {
-    u32 line = block % FS_CACHE_LINES;
-    if (!cache_valid[line] || cache_tag[line] != block) return -K_EINVAL;
-    return data_transfer_page(block_sector(block), cache_data[line], true) ? -K_EINVAL : 0;
+    struct line *l=find_line(block);
+    if (!l) return -K_EINVAL;
+    if (!data_transfer_page(block_sector(block),l->data,true)) return 0;
+    l->valid=false;
+    return -K_EINVAL;
 }
 
-/* 统一的块写入口：新块先整块清零，改动多少字节都整块提交。 */
 static int block_write_chunk(u32 block, usize within, const void *src, usize len, bool fresh) {
     if (within > FS_BLOCK_BYTES || len > FS_BLOCK_BYTES - within) return -K_EINVAL;
     u8 *buffer = fresh ? cache_take(block) : cache_fetch(block);
@@ -784,8 +828,8 @@ i64 vfs_seek(struct file_handle *file, i64 offset, u32 whence) {
     else if (whence == 1) base = (i64)file->offset;             /* SEEK_CUR */
     else if (whence == 2) base = (i64)file->node->size;         /* SEEK_END */
     else return -K_EINVAL;
+    if (offset < -base || offset > 0xffffffffLL - base) return -K_EINVAL;
     i64 next = base + offset;
-    if (next < 0 || next > 0xffffffffLL) return -K_EINVAL;      /* 负偏移与超过 u32 size 都拒绝 */
     file->offset = (usize)next;
     return next;                                                /* 64 位，不做 int 截断 */
 }
@@ -904,6 +948,7 @@ i64 file_write(struct file_handle *f, const void *src, usize len) {
         i64 block = alloc_block(prefer_contiguous(&next, logical));
         if (block < 0) break;
         u8 *buffer = cache_take((u32)block); /* 新块先整块清零 */
+        if (!buffer) { free_block((u32)block); break; }
         if (existing && !whole) memcpy(buffer, page_io, FS_BLOCK_BYTES);
         memcpy(buffer + within, source, chunk);
         if (cache_flush((u32)block) || place_block(&next, logical, (u32)block)) {

@@ -6,7 +6,7 @@
 #include <console/printk.h>
 void trap_init(void) {
     csr_write(stvec, (uptr)trap_entry);
-    csr_write(sie, 0); /* 定时器/外部中断尚未实现，不能提前开启。 */
+    csr_write(sie, 0); /* 在调度和设备等待路径中按需启用。 */
 }
 /* 根据异常原因决定是否能恢复执行，返回地址由异常类型决定。 */
 void trap_dispatch(struct trap_frame *frame) {

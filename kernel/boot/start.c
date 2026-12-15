@@ -8,8 +8,10 @@
 /* 唯一的 M-mode C 入口。此后内核运行于 S-mode，分页尚未开启。 */
 /* 建立机器态启动环境并移交主管态内核，之后的常规初始化从 kernel_main 继续。 */
 NORETURN void boot_start(u64 hart_id, uptr dtb_address) {
-    boot_info.hart_id = hart_id;
-    boot_info.dtb_address = dtb_address;
+    if (!hart_id) {
+        boot_info.hart_id = hart_id;
+        boot_info.dtb_address = dtb_address;
+    }
     csr_write(mie, 0);
     csr_write(sie, 0);
     csr_write(satp, 0);
@@ -26,7 +28,8 @@ NORETURN void boot_start(u64 hart_id, uptr dtb_address) {
     csr_write(mstatus, status);
     extern void mtimer_init(void);
     mtimer_init();
-    csr_write(mepc, (uptr)kernel_main);
+    extern void secondary_main(void);
+    csr_write(mepc, hart_id ? (uptr)secondary_main : (uptr)kernel_main);
     __asm__ volatile("mret" ::: "memory");
     __builtin_unreachable();
 }

@@ -6,6 +6,7 @@
 #include <kernel/error.h>
 #include <lib/string.h>
 #include <mm/page.h>
+#include <proc/process.h>
 
 struct descriptor { u64 addr; u32 len; u16 flags, next; };
 struct device {
@@ -29,6 +30,52 @@ static void queue_address(unsigned reg, uptr addr) {
     REG(reg + 4) = addr >> 32;
 }
 /* 协商设备特性并配置队列，之后才能提交块请求。 */
+#define PLIC(addr) (*(volatile u32 *)(addr##UL))
+#define ENABLE PLIC(0x0c002080)
+#define CLAIM PLIC(0x0c201004)
+static u64 completions, sleeps;
+void block_stats(u64 *irqs, u64 *waits) {
+    *irqs = completions;
+    *waits = sleeps;
+}
+
+/* Kernel runs with global SIE clear. WFI and synchronous claim avoid the
+ * check-to-sleep race. MTIP still bounds a lost completion interrupt. */
+static int await_used(u16 index) {
+    u64 start = now(), saved, pending, signal;
+    u64 mask = (1UL << 9) | 2;
+    __asm__ volatile("csrrs %0,sie,%1" : "=r"(saved) : "r"(mask) : "memory");
+    __asm__ volatile("csrr %0,sip" : "=r"(pending));
+    int result = 0;
+    for (;;) {
+        u32 irq = CLAIM;
+        if (irq) {
+            volatile u32 *mmio = (volatile u32 *)(0x10000000UL + irq * 4096UL);
+            mmio[0x64/4] = mmio[0x60/4] & 3;
+            barrier();
+            CLAIM = irq;
+            ++completions;
+        }
+        barrier();
+        if (dev->used.index != index) break;
+        if (now() - start > 20000000) {
+            dev->failed = true;
+            result = -K_EINVAL;
+            break;
+        }
+        /* Remember every timer signal consumed while waiting, including
+         * one delivered during a borrowed user turn. SSIP stays asserted
+         * if it arrives between clearing the old bit and entering WFI. */
+        __asm__ volatile("csrrci %0,sip,2" : "=r"(signal) :: "memory");
+        pending |= signal;
+        if (!(pending & 2) && io_dispatch()) continue;
+        ++sleeps;
+        __asm__ volatile("wfi" ::: "memory");
+    }
+    __asm__ volatile("csrw sie,%0" :: "r"(saved) : "memory");
+    if (pending & 2) __asm__ volatile("csrsi sip,2" ::: "memory");
+    return result;
+}
 static int attach(void) {
     for (uptr base = 0x10001000; base <= 0x10008000; base += 4096) {
         dev->regs = (volatile u32 *)base;
@@ -60,9 +107,14 @@ static int attach(void) {
     queue_address(0x80, (uptr)dev->desc);
     queue_address(0x90, (uptr)&dev->avail);
     queue_address(0xa0, (uptr)&dev->used);
-    dev->avail.flags = 1;
+    dev->avail.flags = 0;
     barrier();
     REG(0x44) = 1;
+    unsigned irq = ((uptr)dev->regs - 0x10000000UL) >> 12;
+    ((volatile u32 *)0x0c000000UL)[irq] = 1;
+    PLIC(0x0c201000) = 0;
+    ENABLE |= 1U << irq;
+    barrier();
     REG(0x70) = 15;
     dev->capacity = REG(0x100) | ((u64)REG(0x104) << 32);
     return 0;
@@ -90,11 +142,7 @@ static int transfer(u64 sector, void *buf, bool write, unsigned bytes) {
     dev->avail.index = index + 1;
     barrier();
     REG(0x50) = 0;
-    u64 start = now();
-    /* 设备推进完成队列后才能复用缓冲区；超时则标记设备失效。 */
-    while (dev->used.index == index) {
-        if (now() - start > 20000000) { dev->failed = true; return -K_EINVAL; }
-    }
+    if (await_used(index)) return -K_EINVAL;
     barrier();
     if (dev->status || dev->used.ring[index % 8].id) return -K_EINVAL;
     if (!write) memcpy(buf, dev->data, bytes);

@@ -2,6 +2,25 @@
 
 本手册按开发者实际执行测试、下钻单模块瓶颈、解读终端统计汇总以及开展跨分支 A/B 对照的顺序组织，统一覆盖 EastOS 的功能回归、边界正确性检验、四大子系统性能专项与多版本横向比较工具。三版本最新对照结果另见 **[`benchmark/README.md`](../benchmark/README.md)**。
 
+## 实验版回归
+
+[本轮验证记录](upgrade-results.md)包含同配置文件速率与唤醒延迟对照。另设 `make test-limits`，单独运行 [limits.c](guest/limits.c)。它在临时启动盘中追加测试程序，用单核和双核检查子进程槽耗尽与逆序等待、128 页匿名区耗尽、跨界解除映射、子进程访问空洞与栈保护区、16 个共享文件描述符及删除后的末次关闭。该专项独立于六阶段全量测试。
+
+```bash
+make -j4 all
+make test-contracts
+make test-limits
+make test TEST_REPEAT=2
+make test-wake-mixed TEST_REPEAT=2
+```
+
+`test-contracts` 已接入全量测试第一阶段。脚本 [contracts.py](host/contracts.py) 在 128 MiB 的 virt 机器上分别使用一个和两个 hart，每次启动创建独立的临时 16 MiB 数据盘。按顺序运行 contracts、fsseek、fschunk、contracts。测试程序会写文件，勿对生产数据盘手工运行。
+
+- [contracts.c](guest/contracts.c) 检查递归栈增长、映射空洞、释放后清零、跨页读入、fork 隔离、父 PID、共享偏移、exec 成败和重复 wait。写 40 页数据触发成组换入及脏页写回，再连续写读 270 个文件块验证超过缓存容量后的内容。
+- [fs_seek.c](guest/fs_seek.c) 连续十次启动不存在的程序后装满七个子槽，核对返回状态、文件名长度、用户指针、64 位 seek 边界和删除语义。[fs_chunk.c](guest/fs_chunk.c) 用 512 B 步长验证 1 MiB 文件。
+- 验收检查完成标记、退出码 37、PLIC 中断、WFI、缓存页归还与淘汰。单核要求 I/O 等待期间出现其他任务的执行记录，双核要求实际发生辅助核交接。计数随运行变化，不设固定速度门槛。
+- 六阶段全量其余套件仍使用原有单核配置。恢复、强杀和定时混合负载可分别通过 `make test-recovery`、`make test-fs-power`、`make test-wake-mixed TEST_REPEAT=2` 复查。强杀 QEMU 无法证明真实硬件掉电可靠性。
+
 ---
 
 ## 目录
@@ -32,10 +51,10 @@
 
 ### 1.2 统一实验平台与磁盘隔离契约
 
-除非显式覆盖 `QEMU` 或 `BUILD` 变量，所有自动化测试固定遵循以下运行契约：
+常规性能测试采用下列配置。`test-contracts` 额外启动双核实例，每个实例连续运行四条命令。跨重启专项在同一用例内复用该用例的独立数据盘。
 
 - **虚拟机配置**：`qemu-system-riscv64 -machine virt -m 128M -smp 1 -bios none -display none -serial stdio -monitor none -no-reboot`，来宾硬件时钟频率为 **10 MHz（`1 tick = 0.1 μs`）**。
-- **状态完全隔离**：**每一个独立测试用例都会重新冷启动一次 QEMU**。启动卷 `build/boot.tar` 以 `readonly=on` 挂载；可写数据盘由宿主机在临时目录新建空白镜像（常规测试为 **16 MiB**，裸盘专项为带专用签名的 **64 MiB**，均启用 `format=raw,cache=writethrough`），**绝不读写日常 `make run` 使用的 `build/east-data.img`，更不接触宿主机真实块设备**。
+- **状态完全隔离**：每个独立测试会话冷启动 QEMU。启动卷 `build/boot.tar` 以 `readonly=on` 挂载；可写数据盘由宿主机在临时目录新建空白镜像（常规测试为 **16 MiB**，裸盘专项为带专用签名的 **64 MiB**，均启用 `format=raw,cache=writethrough`），**绝不读写日常 `make run` 使用的 `build/east-data.img`，更不接触宿主机真实块设备**。
 - **先校验后收录**：只有当来宾退出码（通常约定 `37` 为通过）、回读数据内容、资源账目不变量以及 QEMU `halt` 零退出码全部校验通过时，当前样本才会计入终端汇总统计；任何环节失败立即以非零码报错中止该用例。
 
 ### 1.3 常用测试命令速查（按日常开发流排序）
@@ -44,6 +63,7 @@
 
 | 开发阶段 | 执行命令 | 覆盖范围与主要产物 |
 | --- | --- | --- |
+| 双核与资源回收 | `make test-contracts` | 两种 hart 配置，分别打印交接、I/O 调度和缓存淘汰计数 |
 | **1. 环境核对** | `sh tests/check-env.sh` 或 `make check-tools` | 只读检查交叉编译器、QEMU、Make、Python 3 与可选 `gdb-multiarch`，不改动系统环境 |
 | **2. 快速全套冒烟回归** | `make test TEST_REPEAT=2` | 跑通全部 `[1/6]`–`[6/6]` 六大阶段（性能套件缩为 2 轮），仅终端输出汇总，不生成 CSV/HTML 文件 |
 | **3. 标准全套测试** | `make test`（默认 `TEST_REPEAT=5`） | 完整执行功能回归、5 项内存边界回归及四大性能专项（每项 5 轮），全部通过才输出 `[全套通过]` |
@@ -185,7 +205,7 @@ make test-fsops                                          # 只跑第二步文件
 ```
 
 **测量边界说明**：当前主线采用按需分配的**多级目录树文件系统**（**容量跟随设备可用空间：16 MiB 盘 7 MiB、256 MiB 盘 245 MiB、3 GiB 盘 3061 MiB；文件数据按 4 KiB 块按需增长**）。
-- **读取（热读）**命中固定 1 MiB（256 行 × 4 KiB）写穿块缓存时直接从缓存拷贝字节，测量的是系统调用与内存拷贝开销，不是物理磁盘读带宽；块缓存未命中才会向数据盘发起 1 次 4 KiB 整页读；
+- **读取（热读）**命中上限为 1 MiB 的（256 行 × 4 KiB）写穿块缓存时直接从缓存拷贝字节，测量的是系统调用与内存拷贝开销，不是物理磁盘读带宽；块缓存未命中才会向数据盘发起 1 次 4 KiB 整页读；
 - **写入与创建**每次先在写穿缓存中改好 4 KiB 块并整块提交（1 次 `data_transfer_page`），再把 inode 发布到非活动 Bank（1 次带 CRC32 的 512 B `block_write`）；改写已有块会先做一次写时复制（复制旧块到新块），把旧块留给可回退的上一代。报告中的带宽以用户态成功读写的**逻辑字节**为分子——例如一次 64 B 覆写同样触发整套 4 KiB 块 + 元数据同步落盘，其 MB/s 自然远低于 4 KiB 整块写，而逻辑 IOPS 相近，这是同步块提交结构的真实特征。
 
 核对空盘容量时，可直接读串口的 `[fs] formatted` 行：`device` 是整盘 MiB，`data` 同时给出完整块数、每块字节数和取整后的 MiB。精确比较不同镜像时用块数乘以块大小，已写入并通过重启校验的文件字节数另计。[扇区布局图](../docs/images/disk-layout-3g.svg) · [格式化输出](../kernel/fs/ramfs.c)

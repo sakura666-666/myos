@@ -4,7 +4,7 @@
 .section .text
 .balign 4
 .globl user_step
-/* Single hart, interrupts disabled. sscratch points to the trusted frame. */
+/* Per-hart entry, global interrupts disabled. sscratch points to the trusted frame. */
 /* 内核在此交给用户程序执行；下一次陷入时把用户寄存器交还调度循环。 */
 user_step:
     addi sp, sp, -144

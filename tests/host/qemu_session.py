@@ -17,12 +17,12 @@ BENCH_SIGNATURE_OFFSET = 65535 * 512
 BENCH_SIGNATURE = b'EASTOS-DISKBENCH-SCRATCH-V1'.ljust(512, b'\0')
 
 
-def run_command(qemu, kernel, monitor_command, parse, *, timeout=30, disk_bench=False):
+def run_command(qemu, kernel, monitor_command, parse, *, timeout=30, disk_bench=False, harts=1):
     return run_commands(qemu, kernel, [(monitor_command, parse)], timeout=timeout,
-                        disk_bench=disk_bench)[0]
+                        disk_bench=disk_bench, harts=harts)[0]
 
 
-def run_commands(qemu, kernel, commands, *, timeout=30, disk_bench=False):
+def run_commands(qemu, kernel, commands, *, timeout=30, disk_bench=False, harts=1):
     """在同一次启动中依次执行命令，每条命令只解析自己的输出。"""
     with tempfile.TemporaryDirectory() as directory:
         disk = Path(directory) / 'data.img'
@@ -32,14 +32,14 @@ def run_commands(qemu, kernel, commands, *, timeout=30, disk_bench=False):
                 # opt-in marker above the file system and swap, just below the test region
                 stream.seek(BENCH_SIGNATURE_OFFSET)
                 stream.write(BENCH_SIGNATURE)
-        return run_on_image(qemu, kernel, commands, disk, timeout=timeout)
+        return run_on_image(qemu, kernel, commands, disk, timeout=timeout, harts=harts)
 
 
-def run_on_image(qemu, kernel, commands, disk, *, timeout=30):
+def run_on_image(qemu, kernel, commands, disk, *, timeout=30, harts=1):
     """Boot one session on an image owned by the calling test."""
     boot = kernel.with_name('boot.tar')
     command = [
-        qemu, '-machine', 'virt', '-m', '128M', '-smp', '1',
+        qemu, '-machine', 'virt', '-m', '128M', '-smp', str(harts),
         '-bios', 'none', '-kernel', str(kernel), '-display', 'none',
         '-serial', 'stdio', '-monitor', 'none', '-no-reboot',
         '-global', 'virtio-mmio.force-legacy=false',

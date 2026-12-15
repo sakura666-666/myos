@@ -40,7 +40,8 @@ SOURCES_C := $(shell find $(KERNEL_DIR) -type f -name '*.c' | sort)
 SOURCES_S := $(shell find $(KERNEL_DIR) -type f -name '*.S' | sort) user/hello.S
 OBJECTS := $(patsubst %.c,$(BUILD)/%.o,$(SOURCES_C)) $(patsubst %.S,$(BUILD)/%.o,$(SOURCES_S))
 
-QEMU_ARGS := -machine virt -m 128M -smp 1 -bios none -kernel $(BUILD)/kernel.elf \
+HARTS ?= 1
+QEMU_ARGS := -machine virt -m 128M -smp $(HARTS) -bios none -kernel $(BUILD)/kernel.elf \
 -display none -serial stdio -monitor none -no-reboot
 
 .PHONY: all check-tools prepare-data-disk run debug gdb disasm clean help

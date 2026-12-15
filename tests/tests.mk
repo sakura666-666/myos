@@ -110,7 +110,7 @@ $(addprefix $(BUILD)/,fscl1.elf fscl2.elf fscl4.elf fsclwork.elf): $(TEST_ROOT)/
 # 来宾代码段只有 4 KiB，所以按目录与文件拆成两个程序。
 FSOPS_CFLAGS := -Os -std=gnu11 -Wall -Wextra -Werror -ffreestanding -msmall-data-limit=0 \
 -fno-pie -nostdlib -static -no-pie -Wl,--build-id=none,-T,user/memory.ld
-FSOPS_APPS := fsdir.elf fsfile.elf fsseek.elf fschunk.elf fshold.elf fsafter.elf fsfill.elf fsverify.elf \
+FSOPS_APPS := contracts.elf fsdir.elf fsfile.elf fsseek.elf fschunk.elf fshold.elf fsafter.elf fsfill.elf fsverify.elf \
 fsseed.elf fsdata.elf fspower.elf fspowercheck.elf fspage.elf fspagecheck.elf fsgap.elf
 $(BUILD)/fsgap.elf: $(TEST_ROOT)/guest/fs_gap.c user/user.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
 	@mkdir -p $(BUILD)
@@ -121,6 +121,10 @@ $(BUILD)/fsdir.elf: $(TEST_ROOT)/guest/fs_dir.c user/memory.ld Makefile $(TEST_R
 $(BUILD)/fsfile.elf: $(TEST_ROOT)/guest/fs_file.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+$(BUILD)/contracts.elf: $(TEST_ROOT)/guest/contracts.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+
 $(BUILD)/fsseek.elf: $(TEST_ROOT)/guest/fs_seek.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
 	@mkdir -p $(BUILD)
 	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
@@ -219,6 +223,7 @@ test: all
 	printf '\n[1/6] 启动、功能回归与换页性能\n'; \
 	$(PYTHON) -u $(TEST_ROOT)/host/smoke.py $(TEST_ARGS) --performance || status=1; \
 	$(PYTHON) $(TEST_ROOT)/host/explain.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf" || status=1; \
+	$(PYTHON) -u $(TEST_ROOT)/host/contracts.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf" || status=1; \
 	$(PYTHON) $(TEST_ROOT)/host/recovery.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf" || status=1; \
 	printf '\n[2/6] 内存正确性与边界回归\n'; \
 	$(PYTHON) -u $(TEST_ROOT)/host/mem_regress.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf" || status=1; \
@@ -257,6 +262,18 @@ test-fs-power: all
 
 test-mem: all
 	@$(run_memory_tests)
+
+$(BUILD)/limits.elf: $(TEST_ROOT)/guest/limits.c user/memory.ld Makefile $(TEST_ROOT)/tests.mk | check-tools
+	@mkdir -p $(BUILD)
+	$(KCC) $(ARCH_FLAGS) $(FSOPS_CFLAGS) -o $@ $<
+
+.PHONY: test-limits
+test-limits: all $(BUILD)/limits.elf
+	$(PYTHON) -u $(TEST_ROOT)/host/limits.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf"
+
+.PHONY: test-contracts
+test-contracts: all
+	$(PYTHON) -u $(TEST_ROOT)/host/contracts.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf"
 
 test-recovery: all
 	$(PYTHON) $(TEST_ROOT)/host/recovery.py --qemu "$(QEMU)" --kernel "$(BUILD)/kernel.elf"

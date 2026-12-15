@@ -30,10 +30,10 @@ int scheduler_init(void);
  * 文件系统统一走同一个后端，编号不按路径名或文件名分派。 */
 enum syscall_number { SYS_WRITE = 1, SYS_EXIT = 2, SYS_YIELD = 3, SYS_OPEN, SYS_READ, SYS_CLOSE, SYS_GETPID, SYS_SPAWN, SYS_WAIT, SYS_SLEEP, SYS_GETCHAR, SYS_LIST, SYS_OPEN_EXISTING, SYS_MEM_OBSERVE = 18, SYS_MEM_RESIDENCY = 19, SYS_PROC_PROFILE_MARK = 20,
                       SYS_MKDIR = 21, SYS_DIRLIST = 22, SYS_RENAME = 23, SYS_UNLINK = 24,
-                      SYS_SEEK = 25, SYS_OPEN_APPEND = 26, SYS_OPEN_TRUNC = 27, SYS_OPEN_EXCL = 28 };
+                      SYS_SEEK = 25, SYS_OPEN_APPEND = 26, SYS_OPEN_TRUNC = 27, SYS_OPEN_EXCL = 28, SYS_MMAP = 29, SYS_MUNMAP = 30, SYS_FORK = 31, SYS_EXEC = 32, SYS_DUP = 33, SYS_GETPPID = 34 };
 i64 syscall_dispatch(u64 number, const u64 args[6]);
 
-/* TODO：virtio-blk 驱动，sector 单位为 512 字节。 */
+/* virtio-blk 驱动，sector 单位为 512 字节。 */
 int data_read(u64 sector, void *buffer);
 int block_read(u64 sector, void *buffer);
 int swap_zero_range(u64 sector, unsigned bytes);
@@ -44,7 +44,7 @@ int data_write_pair(u64 sector, const void *buffer);
 int data_transfer_page(u64 sector, void *page, bool write);
 u64 data_capacity(void);
 
-/* TODO：inode、目录、路径查找、文件描述符及磁盘文件系统。 */
+/* inode、目录、路径查找、文件描述符及磁盘文件系统。 */
 struct vnode;
 struct file_handle {
     struct vnode *node;
@@ -74,4 +74,7 @@ int vfs_init(void);
 int vfs_lookup(const char *path, struct vnode **result);
 int vfs_open(const char *path, struct vnode **result);
 
+void cache_trim(void);
+void cache_stats(u64 *,u64 *,u64 *,u64 *);
+void block_stats(u64 *,u64 *);
 #endif

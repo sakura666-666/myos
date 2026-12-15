@@ -10,7 +10,10 @@
 #define PTE_A 64UL
 #define PTE_D 128UL
 #define USER_TEXT 0x40000000UL
-#define USER_STACK (USER_TEXT + 2 * PAGE_SIZE)
+#define USER_STACK (USER_TEXT + 511 * PAGE_SIZE)
+#define STACK_LIMIT 16
+#define MAP_BASE (USER_TEXT + 288 * PAGE_SIZE)
+#define MAP_PAGES 128
 struct user_context {
     struct trap_frame regs;
     uptr kernel_sp;
@@ -21,7 +24,10 @@ extern void user_step(struct user_context *ctx);
 struct user_task {
     struct user_context ctx;
     u8 *stack;
-    struct file_handle files[USER_OPEN_FILES];
+    unsigned stack_extra;
+    bool mapped[MAP_PAGES];
+    struct open_file *files[USER_OPEN_FILES];
+    unsigned backing;
     u64 *table, *middle, *leaf;
     usize data_size;
     unsigned slot, hand;
@@ -33,7 +39,7 @@ struct user_task {
     } observation;
     bool owns_backing;
     u8 *owned_text;
-    bool input_wait;
+    bool input_wait, trap_pending;
     unsigned parent, waiting;
     u64 wake_time;
     unsigned pid;
@@ -57,3 +63,15 @@ struct sched_sample {
 };
 unsigned run_tasks(struct user_task *,usize,const u8 *);
 unsigned run_tasks_profiled(struct user_task *,usize,const u8 *,struct sched_sample *);
+
+bool worker_start(struct user_task *);
+bool worker_try_join(void);
+u64 worker_count(void);
+u8 *private_page(struct user_task *, uptr);
+bool private_range(struct user_task *, uptr);
+i64 map_private(struct user_task *, uptr, usize, bool);
+unsigned unused_backing(void);
+int copy_space(struct user_task *,struct user_task *);
+void close_files(struct user_task *);
+bool io_dispatch(void);
+u64 io_turns(void);
